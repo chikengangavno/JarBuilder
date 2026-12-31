@@ -31,12 +31,57 @@ android {
         applicationId = "com.jarbuilder.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.6.2"
+        versionCode = 24
+        versionName = "0.6.3"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+
+val generatedCompilerAssetsDir = layout.buildDirectory.dir("generated/compiler-assets")
+
+android.sourceSets.getByName("main").assets.srcDir(generatedCompilerAssetsDir)
+
+val generateJavaCompilerStubs by tasks.registering {
+    val androidPlatformJar = android.sdkDirectory.resolve("platforms/android-35/android.jar")
+    val outputJar = generatedCompilerAssetsDir.map { it.file("java-core-stubs.jar") }
+    inputs.file(androidPlatformJar)
+    outputs.file(outputJar)
+
+    doLast {
+        if (!androidPlatformJar.isFile) {
+            throw GradleException("Android platform android.jar not found: $androidPlatformJar")
+        }
+        val target = outputJar.get().asFile
+        target.parentFile.mkdirs()
+        java.util.zip.ZipFile(androidPlatformJar).use { source ->
+            java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(target))).use { output ->
+                val entries = source.entries()
+                var copied = 0
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val name = entry.name
+                    val isJavaApi = name.startsWith("java/") ||
+                        name.startsWith("javax/") ||
+                        name.startsWith("org/xml/sax/") ||
+                        name.startsWith("org/w3c/dom/")
+                    if (!entry.isDirectory && isJavaApi && name.endsWith(".class")) {
+                        output.putNextEntry(java.util.zip.ZipEntry(name))
+                        source.getInputStream(entry).use { it.copyTo(output) }
+                        output.closeEntry()
+                        copied++
+                    }
+                }
+                if (copied == 0) throw GradleException("No Java API classes found in $androidPlatformJar")
+            }
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(generateJavaCompilerStubs)
 }
