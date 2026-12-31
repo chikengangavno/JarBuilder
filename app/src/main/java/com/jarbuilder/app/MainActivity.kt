@@ -161,8 +161,9 @@ class MainActivity : Activity() {
             try {
                 packageManager.getPackageInfo("com.termux", 0)
                 source = File(cacheDir, "fabric-26.1.2-source.zip")
+                val sourceZip = source
                 contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(source).use { output ->
+                    FileOutputStream(sourceZip).use { output ->
                         val buffer = ByteArray(8192); var total = 0L
                         while (true) {
                             val n = input.read(buffer); if (n < 0) break
@@ -172,13 +173,13 @@ class MainActivity : Activity() {
                         }
                     }
                 } ?: error("Не удалось прочитать ZIP.")
-                ZipFile(source).use { if (it.entries().asSequence().none { e -> !e.isDirectory }) error("ZIP пустой.") }
+                ZipFile(sourceZip).use { if (it.entries().asSequence().none { e -> !e.isDirectory }) error("ZIP пустой.") }
 
                 val job = "job-" + System.currentTimeMillis()
                 val folder = "Download/JarBuilder/$job/"
                 val script = assets.open("local-fabric-build.sh").bufferedReader().use { it.readText() }.replace("__JOB_DIR__", job)
                 val scriptFile = File(cacheDir, "local-fabric-build.sh").apply { writeText(script, Charsets.UTF_8) }
-                createDownloadFile(folder, "source.zip", "application/zip", source)
+                createDownloadFile(folder, "source.zip", "application/zip", sourceZip)
                 createDownloadFile(folder, "build.sh", "text/x-shellscript", scriptFile)
                 createDownloadText(folder, "build-status.txt", "text/plain", "QUEUED\n")
                 createDownloadText(folder, "build.log", "text/plain", "")
