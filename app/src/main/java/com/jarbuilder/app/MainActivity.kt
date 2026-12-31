@@ -477,7 +477,7 @@ class MainActivity : Activity() {
         val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, filtered)
         val search = EditText(this).apply {
             hint = "Поиск: .class, fabric.mod.json…"
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             setTextColor(fg)
             setHintTextColor(muted)
