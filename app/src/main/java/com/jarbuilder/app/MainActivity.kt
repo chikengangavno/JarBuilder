@@ -768,18 +768,32 @@ class MainActivity : Activity() {
         val outputJar = File(cacheDir, "JarBuilder-local-${System.currentTimeMillis()}.jar")
         try {
             contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(sourceZip).use { output -> input.copyTo(output) }
+                FileOutputStream(sourceZip).use { output ->
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 250L * 1024L * 1024L) error("ZIP проекта больше лимита 250 МБ.")
+                        output.write(buffer, 0, count)
+                    }
+                }
             } ?: error("Не удалось открыть ZIP проекта")
 
             var classCount = 0
             var resourceCount = 0
+            var expandedBytes = 0L
+            var entriesSeen = 0
             ZipFile(sourceZip).use { zip ->
                 val selected = linkedMapOf<String, java.util.zip.ZipEntry>()
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     if (entry.isDirectory) continue
-                    val original = entry.name.replace('\\', '/')
+                    entriesSeen++
+                    if (entriesSeen > 30000) error("В ZIP слишком много файлов (лимит 30 000).")
+                    val original = entry.name.replace('\\\\', '/')
                     if (original.startsWith("/") || original.split("/").any { it == ".." }) continue
                     val lower = original.lowercase()
                     if (lower.endsWith(".sf") || lower.endsWith(".rsa") || lower.endsWith(".dsa") ||
@@ -824,7 +838,7 @@ class MainActivity : Activity() {
                         original.startsWith("data/")
                     )
                     if (!isClass && !isResource) continue
-                    if (entry.size > 100L * 1024L * 1024L) continue
+                    if (entry.size > 100L * 1024L * 1024L) error("Файл внутри ZIP превышает лимит 100 МБ: $original")
                     if (selected.putIfAbsent(outputName, entry) == null) {
                         if (isClass) classCount++ else resourceCount++
                     }
@@ -839,9 +853,21 @@ class MainActivity : Activity() {
                     mainAttributes[Attributes.Name("Created-By")] = "JarBuilder"
                 }
                 JarOutputStream(FileOutputStream(outputJar), manifest).use { jar ->
+                    val buffer = ByteArray(8192)
                     for ((name, entry) in selected) {
                         jar.putNextEntry(JarEntry(name))
-                        zip.getInputStream(entry).use { input -> input.copyTo(jar) }
+                        zip.getInputStream(entry).use { input ->
+                            var entryBytes = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                entryBytes += count
+                                expandedBytes += count
+                                if (entryBytes > 100L * 1024L * 1024L) error("Распакованный файл превышает лимит 100 МБ: $name")
+                                if (expandedBytes > 1024L * 1024L * 1024L) error("Общий распакованный размер превышает лимит 1 ГБ.")
+                                jar.write(buffer, 0, count)
+                            }
+                        }
                         jar.closeEntry()
                     }
                 }
@@ -853,7 +879,7 @@ class MainActivity : Activity() {
             }
             pendingJar = outputJar
             saveBuildHistory("Успешно", queryName(uri), "Локально упаковано: $classCount классов, $resourceCount ресурсов")
-            log("ЛОКАЛЬНАЯ УПАКОВКА ГОТОВА\n\nКлассов: $classCount\nРесурсов: $resourceCount\nJAR: ${outputJar.name}\n\nВыбери место сохранения.")
+            log("ЛОКАЛЬНАЯ УПАКОВКА ГОТОВА\n\nКлассов: $classCount\nРесурсов: $resourceCount\nПроверенный распакованный объём: ${readableSize(expandedBytes)}\nJAR: ${outputJar.name}\n\nВыбери место сохранения.")
             val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "application/java-archive"
