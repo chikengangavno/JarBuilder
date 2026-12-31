@@ -766,13 +766,13 @@ class MainActivity : Activity() {
     }
 
     private fun compileJavaProject(uri: Uri) {
-        val work = File(cacheDir, "java-compile-\${System.currentTimeMillis()}")
+        val work = File(cacheDir, "java-compile-${System.currentTimeMillis()}")
         val archive = File(work, "source.zip")
         val sourcesDir = File(work, "sources")
         val classesDir = File(work, "classes")
         val resourcesDir = File(work, "resources")
         val librariesDir = File(work, "libs")
-        val outputJar = File(cacheDir, "JarBuilder-compiled-\${System.currentTimeMillis()}.jar")
+        val outputJar = File(cacheDir, "JarBuilder-compiled-${System.currentTimeMillis()}.jar")
         try {
             work.mkdirs()
             sourcesDir.mkdirs()
@@ -819,7 +819,7 @@ class MainActivity : Activity() {
                         !lower.startsWith("build/") && !lower.startsWith("target/")
                     val isLibrary = lower.endsWith(".jar") &&
                         (lower.startsWith("libs/") || lower.startsWith("lib/") ||
-                         lower.startsWith("app/libs/") || !name.contains("/"))
+                         "/libs/" in "/$lower" || "/lib/" in "/$lower" || !name.contains("/"))
                     val resourcePrefix = when {
                         "src/main/resources/" in name -> name.substringAfter("src/main/resources/")
                         "src/resources/" in name -> name.substringAfter("src/resources/")
@@ -830,8 +830,8 @@ class MainActivity : Activity() {
                     if (!isJava && !isLibrary && resourcePrefix.isBlank()) continue
 
                     val destination = when {
-                        isJava -> File(sourcesDir, "src\${sourceCount}_\${name.substringAfterLast('/')}")
-                        isLibrary -> File(librariesDir, "dep\${dependencyCount}_\${name.substringAfterLast('/')}")
+                        isJava -> File(sourcesDir, "src${sourceCount}_${name.substringAfterLast('/')}")
+                        isLibrary -> File(librariesDir, "dep${dependencyCount}_${name.substringAfterLast('/')}")
                         else -> File(resourcesDir, resourcePrefix)
                     }
                     destination.parentFile?.mkdirs()
@@ -920,7 +920,7 @@ class MainActivity : Activity() {
             }
             pendingJar = outputJar
             saveBuildHistory("Успешно", queryName(uri), "Локально скомпилировано: $sourceCount исходников, $classCount классов")
-            log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов: $resourceCount\nРазмер JAR: \${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
+            log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов: $resourceCount\nРазмер JAR: ${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
             val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "application/java-archive"
@@ -930,7 +930,7 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             val failure = e.cause?.message ?: e.message ?: e.javaClass.simpleName
             saveBuildHistory("Ошибка", queryName(uri), failure.take(500))
-            log("ОШИБКА ЛОКАЛЬНОЙ КОМПИЛЯЦИИ\n\n\${failure.take(500)}")
+            log("ОШИБКА ЛОКАЛЬНОЙ КОМПИЛЯЦИИ\n\n${failure.take(500)}")
         } finally {
             work.deleteRecursively()
         }
