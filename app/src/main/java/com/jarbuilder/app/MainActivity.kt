@@ -171,12 +171,22 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        if (requestCode == 1) inspectArchive(uri)
-        if (requestCode == 2) {
-            selectedProject = queryName(uri)
-            log("Выбран проект: $selectedProject\nАрхив доступен приложению. Gradle build engine подключается следующим этапом.")
-            render()
-            log("Выбран проект: $selectedProject\nАрхив доступен приложению. Gradle build engine подключается следующим этапом.")
+        when (requestCode) {
+            1 -> inspectArchive(uri)
+            2 -> {
+                selectedProject = queryName(uri)
+                render()
+                inspectProjectZip(uri)
+            }
+            3, 4 -> {
+                val target = File(cacheDir, if (requestCode == 3) "compare-first.jar" else "compare-second.jar")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                }
+                if (requestCode == 3) compareA = target else compareB = target
+                log("Выбран ${if (requestCode == 3) "первый" else "второй"} JAR: ${queryName(uri)}")
+                if (compareA != null && compareB != null) compareArchives()
+            }
         }
     }
 
