@@ -441,27 +441,102 @@ class MainActivity : Activity() {
         } ?: (uri.lastPathSegment ?: "файл")
 
     private fun inspectArchive(uri: Uri) {
+        val temp = File(cacheDir, "viewer-${System.currentTimeMillis()}.jar")
         try {
-            val temp = File(cacheDir, "inspect-${System.currentTimeMillis()}.jar")
             contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(temp).use { output -> input.copyTo(output) }
             } ?: error("Не удалось открыть файл")
             val entries = ZipFile(temp).use { zip ->
                 val e = zip.entries()
                 val list = mutableListOf<String>()
-                while (e.hasMoreElements() && list.size < 250) {
+                while (e.hasMoreElements() && list.size < 2000) {
                     val item = e.nextElement()
-                    list.add((if (item.isDirectory) "[DIR] " else "[FILE] ") + item.name)
+                    if (!item.isDirectory) list.add(item.name)
                 }
                 list
             }
-            log("Архив: ${queryName(uri)}\nЭлементов показано: ${entries.size}\n\n" + entries.joinToString("\n"))
-            temp.delete()
+            if (entries.isEmpty()) error("В архиве нет файлов")
+            log("JAR открыт: ${queryName(uri)}\nФайлов: ${entries.size}\nНажми на элемент в списке, чтобы посмотреть содержимое.")
+            val labels = entries.map { name ->
+                val size = runCatching { ZipFile(temp).use { it.getEntry(name)?.size ?: -1L } }.getOrDefault(-1L)
+                "${if (name.endsWith(".class")) "☕" else if (name.startsWith("META-INF/")) "ⓘ" else "▤"}  $name  ·  ${if (size >= 0) readableSize(size) else "?"}"
+            }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Содержимое JAR · ${entries.size}")
+                .setItems(labels) { _, which -> showJarEntry(temp, entries[which]) }
+                .setPositiveButton("Закрыть", null)
+                .show()
         } catch (e: Exception) {
+            temp.delete()
             log("Ошибка чтения архива: ${e.message}")
         }
     }
 
+    private fun readableSize(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes Б"
+        bytes < 1024 * 1024 -> "${bytes / 1024} КБ"
+        else -> String.format(java.util.Locale.US, "%.2f МБ", bytes / (1024.0 * 1024.0))
+    }
+
+    private fun showJarEntry(archive: File, name: String) {
+        try {
+            val details = ZipFile(archive).use { zip ->
+                val entry = zip.getEntry(name) ?: error("Файл не найден")
+                val bytes = zip.getInputStream(entry).use { it.readNBytes(100 * 1024 + 1) }
+                val truncated = bytes.size > 100 * 1024
+                val data = if (truncated) bytes.copyOf(100 * 1024) else bytes
+                val isClass = name.endsWith(".class", true)
+                val isText = !isClass && (name.endsWith(".json", true) || name.endsWith(".mf", true) ||
+                    name.endsWith(".toml", true) || name.endsWith(".properties", true) ||
+                    name.endsWith(".xml", true) || name.endsWith(".txt", true) ||
+                    name.endsWith(".cfg", true) || name.endsWith(".yml", true) ||
+                    name.endsWith(".yaml", true) || name.endsWith(".accesswidener", true))
+                when {
+                    isClass -> {
+                        val major = if (data.size >= 8) (((data[6].toInt() and 255) shl 8) or (data[7].toInt() and 255)) else -1
+                        val javaVersion = if (major >= 45) major - 44 else -1
+                        "Java class\n\nРазмер: ${readableSize(entry.size)}\nВерсия class-файла: $major${if (javaVersion > 0) " (примерно Java $javaVersion)" else ""}\n\nПервые байты:\n" +
+                            data.take(64).joinToString(" ") { "%02X".format(it) } +
+                            "\n\nБайт-код не декомпилируется в этой версии просмотрщика."
+                    }
+                    isText -> data.toString(Charsets.UTF_8) + if (truncated) "\n\n…файл обрезан на 100 КБ" else ""
+                    else -> "Бинарный ресурс\n\nИмя: $name\nРазмер: ${readableSize(entry.size)}\nТип: содержимое не отображается как текст.\nПервые байты:\n" +
+                        data.take(64).joinToString(" ") { "%02X".format(it) }
+                }
+            }
+            val body = TextView(this).apply {
+                text = details
+                textSize = 12f
+                setTextColor(fg)
+                setPadding(dp(18), dp(12), dp(18), dp(12))
+                setTextIsSelectable(true)
+            }
+            val scroll = ScrollView(this).apply { addView(body) }
+            AlertDialog.Builder(this)
+                .setTitle(name.substringAfterLast('/'))
+                .setView(scroll)
+                .setPositiveButton("Назад") { _, _ -> inspectArchiveFromCache(archive) }
+                .show()
+        } catch (e: Exception) { log("Ошибка просмотра элемента: ${e.message}") }
+    }
+
+    private fun inspectArchiveFromCache(archive: File) {
+        try {
+            val entries = ZipFile(archive).use { zip ->
+                val e = zip.entries()
+                val list = mutableListOf<String>()
+                while (e.hasMoreElements() && list.size < 2000) {
+                    val item = e.nextElement()
+                    if (!item.isDirectory) list.add(item.name)
+                }
+                list
+            }
+            val labels = entries.map { it }.toTypedArray()
+            AlertDialog.Builder(this).setTitle("Содержимое JAR")
+                .setItems(labels) { _, which -> showJarEntry(archive, entries[which]) }
+                .setPositiveButton("Закрыть", null).show()
+        } catch (e: Exception) { log("Ошибка списка JAR: ${e.message}") }
+    }
 
     private fun inspectProjectZip(uri: Uri) {
         val temp = File(cacheDir, "project-${System.currentTimeMillis()}.zip")
