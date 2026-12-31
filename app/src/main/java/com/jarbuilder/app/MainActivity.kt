@@ -145,6 +145,10 @@ class MainActivity : Activity() {
             hint = "owner/repository"
             setSingleLine(true)
         }
+        val archiveInput = EditText(this).apply {
+            hint = "Или публичная GitHub ZIP-ссылка"
+            setSingleLine(true)
+        }
         val refInput = EditText(this).apply {
             hint = "Ветка (main)"
             setText("main")
@@ -159,13 +163,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(repoInput)
+            addView(archiveInput)
             addView(refInput)
             addView(tokenInput)
             addView(text("Токен используется только для запуска сборки и не сохраняется приложением. Нужны разрешения Actions: read и write для репозитория JarBuilder.", 12f, muted))
         }
         AlertDialog.Builder(this)
             .setTitle("Облачная сборка")
-            .setMessage("Укажи публичный GitHub-проект, который нужно собрать.")
+            .setMessage("Укажи публичный GitHub-репозиторий или ссылку на ZIP-архив GitHub.")
             .setView(form)
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Запустить", null)
@@ -173,22 +178,26 @@ class MainActivity : Activity() {
                 dialog.setOnShowListener {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val repository = repoInput.text.toString().trim()
+                        val archiveUrl = archiveInput.text.toString().trim()
                         val ref = refInput.text.toString().trim().ifBlank { "main" }
                         val token = tokenInput.text.toString().trim()
-                        if (!repository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) ||
+                        val validRepository = repository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))
+                        val validArchive = archiveUrl.matches(Regex("https://(github\\.com|codeload\\.github\\.com)/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/archive/.+"))
+                        if ((!validRepository && !validArchive) ||
+                            (validRepository && validArchive) ||
                             !ref.matches(Regex("[A-Za-z0-9_./-]+")) || token.isBlank()) {
-                            Toast.makeText(this, "Проверь репозиторий, ветку и токен", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Укажи репозиторий ИЛИ ZIP-ссылку и проверь токен", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
                         dialog.dismiss()
-                        launchCloudBuild(repository, ref, token)
+                        launchCloudBuild(repository, ref, token, archiveUrl)
                     }
                 }
                 dialog.show()
             }
     }
 
-    private fun launchCloudBuild(repository: String, ref: String, token: String) {
+    private fun launchCloudBuild(repository: String, ref: String, token: String, archiveUrl: String) {
         val startedAt = System.currentTimeMillis()
         log("Запускаю сборку $repository@$ref…")
         Thread {
@@ -205,7 +214,7 @@ class MainActivity : Activity() {
                     setRequestProperty("Content-Type", "application/json")
                 }
                 val body = JSONObject().put("ref", "main").put("inputs",
-                    JSONObject().put("repository", repository).put("ref", ref).put("task", "build")).toString()
+                    JSONObject().put("repository", repository).put("archive_url", archiveUrl).put("ref", ref).put("task", "build")).toString()
                 dispatch.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val dispatchCode = dispatch.responseCode
                 if (dispatchCode !in 200..299) {
@@ -214,7 +223,7 @@ class MainActivity : Activity() {
                     error("GitHub не принял задачу (HTTP $dispatchCode): $detail")
                 }
                 dispatch.disconnect()
-                runOnUiThread { log("Задача отправлена. Ожидаю запуск GitHub Actions…") }
+                runOnUiThread { log("Задача отправлена. Источник: ${if (archiveUrl.isNotBlank()) "ZIP GitHub" else repository}. Ожидаю запуск…") }
 
                 val workflowRunsUrl = "https://api.github.com/repos/chikengangavno/JarBuilder/actions/workflows/build-java-project.yml/runs?event=workflow_dispatch&per_page=10"
                 var runId: Long? = null
