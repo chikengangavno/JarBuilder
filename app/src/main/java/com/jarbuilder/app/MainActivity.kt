@@ -1494,7 +1494,7 @@ class MainActivity : Activity() {
             .find(message)
         val location = locationMatch?.let {
             val column = it.groupValues.getOrNull(3).orEmpty()
-            "Файл: \${it.groupValues[1]}, строка \${it.groupValues[2]}" +
+            "Файл: ${it.groupValues[1]}, строка ${it.groupValues[2]}" +
                 if (column.isNotBlank()) ", столбец $column" else ""
         } ?: "Файл и строка в логе не указаны."
 
@@ -1545,7 +1545,7 @@ class MainActivity : Activity() {
                 "Автоизменение исходников не выполнялось: по одному фрагменту лога нельзя безопасно менять код. Смотри первую причину и файл/строку ниже. Если это Fabric-мод с net.minecraft.*, выбирай облачную Gradle/Loom-сборку, а не упаковку готовых классов."
         }
 
-        return "ДИАГНОСТИКА ОШИБКИ · $stage\n\nПЕРВАЯ ПРИЧИНА\n$primary\n\nГДЕ ИСПРАВЛЯТЬ\n$location\n\nЧТО ИМЕННО СДЕЛАТЬ\n$advice\n\nАВТОИСПРАВЛЕНИЕ\nБезопасное автоматическое исправление для этой ошибки не определено — исходники не изменялись.\n\nПОЛНЫЙ ФРАГМЕНТ ЛОГА\n\${message.takeLast(9000)}"
+        return "ДИАГНОСТИКА ОШИБКИ · $stage\n\nПЕРВАЯ ПРИЧИНА\n$primary\n\nГДЕ ИСПРАВЛЯТЬ\n$location\n\nЧТО ИМЕННО СДЕЛАТЬ\n$advice\n\nАВТОИСПРАВЛЕНИЕ\nБезопасное автоматическое исправление для этой ошибки не определено — исходники не изменялись.\n\nПОЛНЫЙ ФРАГМЕНТ ЛОГА\n${message.takeLast(9000)}"
     }
 
     private fun log(message: String) {
