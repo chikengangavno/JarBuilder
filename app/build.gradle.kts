@@ -19,7 +19,8 @@ val androidCompilerApiShimJar by tasks.registering(org.gradle.jvm.tasks.Jar::cla
 }
 
 dependencies {
-    implementation("org.eclipse.jdt:ecj:3.42.0")
+    implementation("org.eclipse.jdt.core.compiler:ecj:4.6.1")
+    implementation("androidx.core:core:1.15.0")
     implementation(files(androidCompilerApiShimJar.flatMap { it.archiveFile }))
 }
 
@@ -30,8 +31,8 @@ android {
         applicationId = "com.jarbuilder.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.6.1"
+        versionCode = 23
+        versionName = "0.6.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
