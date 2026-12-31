@@ -4,6 +4,8 @@ import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -135,6 +137,7 @@ class MainActivity : Activity() {
         tools.addView(toolRow("08", "Резервные копии проектов", "Сохранить ZIP проекта и восстановить его позже") { backupDialog() })
         tools.addView(toolRow("09", "Компиляция Java офлайн", "Скомпилировать .java из ZIP и собрать JAR") { pick(9) })
         tools.addView(toolRow("10", "Собрать мод из ZIP телефона", "Загрузить исходники и собрать Gradle-мод") { pick(11) })
+        tools.addView(toolRow("11", "Локальная Fabric-сборка 26.1.2", "ZIP → зависимости → Gradle → JAR на телефоне через Termux") { pick(12) })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -144,11 +147,128 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
         }
         root.addView(logView)
-        root.addView(text("JARBUILDER  •  VERSION 0.4.6  •  ANDROID 10+", 10f, muted, true).apply {
+        root.addView(text("JARBUILDER  •  VERSION 0.5.0  •  ANDROID 10+", 10f, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(4))
         })
         setContentView(scroll)
+    }
+
+
+    private fun startLocalFabricBuild(uri: Uri) {
+        Thread {
+            var source: File? = null
+            try {
+                packageManager.getPackageInfo("com.termux", 0)
+                source = File(cacheDir, "fabric-26.1.2-source.zip")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(source).use { output ->
+                        val buffer = ByteArray(8192); var total = 0L
+                        while (true) {
+                            val n = input.read(buffer); if (n < 0) break
+                            total += n
+                            if (total > 100L * 1024L * 1024L) error("ZIP больше 100 МБ.")
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                } ?: error("Не удалось прочитать ZIP.")
+                ZipFile(source).use { if (it.entries().asSequence().none { e -> !e.isDirectory }) error("ZIP пустой.") }
+
+                val job = "job-" + System.currentTimeMillis()
+                val folder = "Download/JarBuilder/$job/"
+                val script = assets.open("local-fabric-build.sh").bufferedReader().use { it.readText() }.replace("__JOB_DIR__", job)
+                val scriptFile = File(cacheDir, "local-fabric-build.sh").apply { writeText(script, Charsets.UTF_8) }
+                createDownloadFile(folder, "source.zip", "application/zip", source)
+                createDownloadFile(folder, "build.sh", "text/x-shellscript", scriptFile)
+                createDownloadText(folder, "build-status.txt", "text/plain", "QUEUED\n")
+                createDownloadText(folder, "build.log", "text/plain", "")
+
+                val command = Intent().apply {
+                    setClassName("com.termux", "com.termux.app.RunCommandService")
+                    action = "com.termux.RUN_COMMAND"
+                    putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+                    putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", "cd \"\$HOME/storage/downloads/JarBuilder/$job\" && bash build.sh"))
+                    putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+                    putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+                    putExtra("com.termux.RUN_COMMAND_LABEL", "JarBuilder Fabric 26.1.2")
+                    putExtra("com.termux.RUN_COMMAND_DESCRIPTION", "Installs Java 25 and Gradle, downloads dependencies and builds the selected ZIP on this device.")
+                }
+                startService(command)
+                runOnUiThread { log("ЛОКАЛЬНАЯ FABRIC-СБОРКА 26.1.2\n\nЗадание отправлено в Termux. Устанавливаются Java 25 и Gradle, затем автоматически скачиваются зависимости и запускается сборка.\n\nПервый запуск требует разрешения Termux на хранилище, RUN_COMMAND для JarBuilder и allow-external-apps=true.") }
+
+                var status = ""
+                for (attempt in 0 until 2700) {
+                    Thread.sleep(2000)
+                    status = readDownloadText(folder, "build-status.txt").trim()
+                    if (status == "SUCCESS" || status.startsWith("FAILED")) break
+                    if (attempt % 15 == 0) {
+                        val output = readDownloadText(folder, "build.log")
+                        runOnUiThread { log("ЛОКАЛЬНАЯ СБОРКА: выполняется…\n\n" + output.takeLast(3500)) }
+                    }
+                }
+                if (status != "SUCCESS") {
+                    val details = readDownloadText(folder, "build.log").takeLast(9000)
+                    error(if (status.startsWith("FAILED")) "Сборка завершилась ошибкой ($status).\n\n$details" else "Истекло время ожидания. Проверь Termux.\n\n$details")
+                }
+                val resultUri = findDownloadFile(folder, "output.jar") ?: error("Файл output.jar не найден.")
+                val result = File(cacheDir, "JarBuilder-Fabric-26.1.2.jar")
+                contentResolver.openInputStream(resultUri)?.use { input -> FileOutputStream(result).use { input.copyTo(it) } }
+                    ?: error("Не удалось прочитать собранный JAR.")
+                ZipFile(result).use { if (it.entries().asSequence().none { e -> !e.isDirectory }) error("JAR пустой.") }
+                pendingJar = result
+                saveBuildHistory("Успешно", queryName(uri), "Локальная Fabric 26.1.2 сборка через Termux: \${result.length()} байт")
+                runOnUiThread {
+                    log("ЛОКАЛЬНАЯ СБОРКА УСПЕШНА\n\nФайл: \${result.name}\nРазмер: \${readableSize(result.length())}\nMinecraft: 26.1.2\nЗагрузчик: Fabric\n\nВыбери место сохранения JAR.")
+                    val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE); type = "application/java-archive"
+                        putExtra(Intent.EXTRA_TITLE, result.name)
+                    }
+                    startActivityForResult(save, 6)
+                }
+            } catch (e: Exception) {
+                val message = e.message ?: e.javaClass.simpleName
+                saveBuildHistory("Ошибка", queryName(uri), "Локальная Fabric 26.1.2: $message")
+                runOnUiThread { log("ОШИБКА ЛОКАЛЬНОЙ FABRIC-СБОРКИ\n\n$message\n\nПроверь Termux: разрешение RUN_COMMAND для JarBuilder, allow-external-apps=true и доступ к общему хранилищу.") }
+            } finally { source?.delete() }
+        }.start()
+    }
+
+    private fun createDownloadText(folder: String, name: String, mime: String, value: String) {
+        val file = File(cacheDir, "download-$name").apply { writeText(value, Charsets.UTF_8) }
+        createDownloadFile(folder, name, mime, file)
+        file.delete()
+    }
+
+    private fun createDownloadFile(folder: String, name: String, mime: String, source: File): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val target = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Не удалось создать файл в Download/JarBuilder.")
+        try {
+            contentResolver.openOutputStream(target, "w")?.use { output -> source.inputStream().use { it.copyTo(output) } }
+                ?: error("Не удалось записать $name.")
+            contentResolver.update(target, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) {
+            contentResolver.delete(target, null, null); throw e
+        }
+        return target
+    }
+
+    private fun findDownloadFile(folder: String, name: String): Uri? {
+        val projection = arrayOf(MediaStore.MediaColumns._ID)
+        val selection = "\${MediaStore.MediaColumns.DISPLAY_NAME}=? AND \${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+        contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, arrayOf(name, folder), null)?.use { cursor ->
+            if (cursor.moveToFirst()) return Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(0).toString())
+        }
+        return null
+    }
+
+    private fun readDownloadText(folder: String, name: String): String {
+        val target = findDownloadFile(folder, name) ?: return ""
+        return runCatching { contentResolver.openInputStream(target)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "" }.getOrDefault("")
     }
 
     private fun localModBuildDialog(uri: Uri) {
@@ -768,6 +888,7 @@ jobs:
             8 -> createProjectBackup(uri)
             9 -> compileJavaProject(uri)
             11 -> localModBuildDialog(uri)
+            12 -> startLocalFabricBuild(uri)
             10 -> {
                 val source = pendingBackup ?: return
                 try {
