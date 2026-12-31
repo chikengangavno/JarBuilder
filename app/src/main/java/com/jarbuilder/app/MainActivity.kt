@@ -797,6 +797,7 @@ class MainActivity : Activity() {
             } ?: error("Не удалось открыть ZIP проекта.")
 
             var sourceCount = 0
+            var testSourceCount = 0
             var resourceCount = 0
             var dependencyCount = 0
             var entryCount = 0
@@ -817,6 +818,12 @@ class MainActivity : Activity() {
                     val lower = name.lowercase()
                     if (entry.size > 100L * 1024L * 1024L) error("Файл внутри ZIP превышает лимит 100 МБ: $name")
 
+                    val isTestJava = lower.endsWith(".java") && (
+                        lower.startsWith("src/test/java/") ||
+                        "/src/test/java/" in "/$lower" ||
+                        lower.startsWith("test/") || lower.startsWith("tests/")
+                    )
+                    if (isTestJava) { testSourceCount++; continue }
                     val isJava = lower.endsWith(".java") &&
                         !lower.startsWith("build/") && !lower.startsWith("target/")
                     val isLibrary = lower.endsWith(".jar") &&
@@ -938,7 +945,7 @@ class MainActivity : Activity() {
             pendingJar = outputJar
             saveBuildHistory("Успешно", queryName(uri), "Локально скомпилировано: $sourceCount исходников, $classCount классов")
             runOnUiThread {
-                log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов добавлено: $resourceAdded\nРазмер JAR: ${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
+                log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nТестовых файлов пропущено: $testSourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов добавлено: $resourceAdded\nРазмер JAR: ${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
                 val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "application/java-archive"
