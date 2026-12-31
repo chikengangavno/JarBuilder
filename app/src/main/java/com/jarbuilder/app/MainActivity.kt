@@ -402,7 +402,17 @@ class MainActivity : Activity() {
                 render()
                 inspectProjectZip(uri)
             }
-            5 -> securityCheck(uri)\n            6 -> {\n                val source = pendingJar ?: return\n                contentResolver.openOutputStream(uri)?.use { output -> source.inputStream().use { it.copyTo(output) } }\n                log("JAR сохранён: ${queryName(uri)}")\n            }
+            5 -> securityCheck(uri)
+            6 -> {
+                val source = pendingJar ?: return
+                try {
+                    contentResolver.openOutputStream(uri)?.use { output -> source.inputStream().use { it.copyTo(output) } }
+                        ?: error("Не удалось открыть место сохранения.")
+                    log("JAR сохранён: ${queryName(uri)}")
+                } catch (e: Exception) {
+                    log("Ошибка сохранения JAR: ${e.message}")
+                }
+            }
             3, 4 -> {
                 val target = File(cacheDir, if (requestCode == 3) "compare-first.jar" else "compare-second.jar")
                 contentResolver.openInputStream(uri)?.use { input ->
