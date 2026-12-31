@@ -766,6 +766,8 @@ class MainActivity : Activity() {
     }
 
     private fun compileJavaProject(uri: Uri) {
+        log("ФАЙЛ ВЫБРАН: ${queryName(uri)}\\n\\nПодготовка проекта…")
+        Thread {
         val work = File(cacheDir, "java-compile-${System.currentTimeMillis()}")
         val archive = File(work, "source.zip")
         val sourcesDir = File(work, "sources")
@@ -881,7 +883,7 @@ class MainActivity : Activity() {
             )
             args.addAll(sourceFiles.map { it.absolutePath })
 
-            log("КОМПИЛЯЦИЯ JAVA\n\nИсходников: $sourceCount\nJAR-зависимостей: $dependencyCount\n\nЗапускаю Eclipse Java Compiler…")
+            runOnUiThread { log("КОМПИЛЯЦИЯ JAVA\n\nИсходников: $sourceCount\nJAR-зависимостей: $dependencyCount\n\nЗапускаю Eclipse Java Compiler…") }
             val diagnostics = java.io.StringWriter()
             val writer = java.io.PrintWriter(diagnostics)
             val compiler = Class.forName("org.eclipse.jdt.core.compiler.batch.BatchCompiler")
@@ -935,20 +937,23 @@ class MainActivity : Activity() {
             }
             pendingJar = outputJar
             saveBuildHistory("Успешно", queryName(uri), "Локально скомпилировано: $sourceCount исходников, $classCount классов")
-            log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов добавлено: $resourceAdded\nРазмер JAR: ${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
-            val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/java-archive"
-                putExtra(Intent.EXTRA_TITLE, outputJar.name)
+            runOnUiThread {
+                log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\\n\\nИсходников: $sourceCount\\nСкомпилировано классов: $classCount\\nЗависимостей JAR: $dependencyCount\\nРесурсов добавлено: $resourceAdded\\nРазмер JAR: ${readableSize(outputJar.length())}\\n\\nВыбери место сохранения.")
+                val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/java-archive"
+                    putExtra(Intent.EXTRA_TITLE, outputJar.name)
+                }
+                startActivityForResult(save, 6)
             }
-            startActivityForResult(save, 6)
         } catch (e: Exception) {
             val failure = e.cause?.message ?: e.message ?: e.javaClass.simpleName
             saveBuildHistory("Ошибка", queryName(uri), failure.take(500))
-            log("ОШИБКА ЛОКАЛЬНОЙ КОМПИЛЯЦИИ\n\n${failure.take(500)}")
+            runOnUiThread { log("ОШИБКА ЛОКАЛЬНОЙ КОМПИЛЯЦИИ\n\n${failure.take(500)}") }
         } finally {
             work.deleteRecursively()
         }
+        }.start()
     }
 
     private fun buildLocalJar(uri: Uri) {
