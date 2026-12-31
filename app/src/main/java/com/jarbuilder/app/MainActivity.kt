@@ -91,7 +91,7 @@ class MainActivity : Activity() {
             background = shape(if (dark) Color.rgb(27, 49, 42) else Color.rgb(226, 242, 233), 14)
         }
         status.addView(View(this).apply { background = shape(accent, 20); layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)) })
-        status.addView(text("  Локальный режим доступен", 13f, if (dark) Color.rgb(177, 224, 197) else Color.rgb(43, 104, 72), true))
+        status.addView(text("  Анализ архивов доступен • сборка Gradle в разработке", 12f, if (dark) Color.rgb(177, 224, 197) else Color.rgb(43, 104, 72), true))
         root.addView(status)
 
         root.addView(text("Быстрый старт", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -111,7 +111,8 @@ class MainActivity : Activity() {
         tools.addView(toolRow("01", "Просмотр JAR", "Классы, ресурсы и META-INF") { pick(1) })
         tools.addView(toolRow("02", "Сравнение JAR", "Сравнить состав и содержимое двух архивов") { pick(3) })
         tools.addView(toolRow("03", "Выбрать второй JAR", "Для сравнения с первым архивом") { pick(4) })
-        tools.addView(toolRow("04", "История сборок", "Будет добавлена позже", false) { Toast.makeText(this@MainActivity, "История сборок ещё разрабатывается", Toast.LENGTH_SHORT).show() })
+        tools.addView(toolRow("04", "Проверка безопасности JAR", "Подозрительные пути, файлы и структура") { pick(5) })
+        tools.addView(toolRow("05", "История сборок", "Будет добавлена позже", false) { Toast.makeText(this@MainActivity, "История сборок ещё разрабатывается", Toast.LENGTH_SHORT).show() })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -178,6 +179,7 @@ class MainActivity : Activity() {
                 render()
                 inspectProjectZip(uri)
             }
+            5 -> securityCheck(uri)
             3, 4 -> {
                 val target = File(cacheDir, if (requestCode == 3) "compare-first.jar" else "compare-second.jar")
                 contentResolver.openInputStream(uri)?.use { input ->
@@ -251,6 +253,52 @@ class MainActivity : Activity() {
                 "Файлов в архиве: ${names.size}\n\nСборка ещё не запускается: Gradle runtime для Android находится в разработке.")
         } catch (e: Exception) {
             log("Ошибка анализа ZIP: ${e.message}")
+        } finally { temp.delete() }
+    }
+
+
+    private fun securityCheck(uri: Uri) {
+        val temp = File(cacheDir, "security-${System.currentTimeMillis()}.jar")
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(temp).use { output -> input.copyTo(output) }
+            } ?: error("Не удалось открыть файл")
+            var totalBytes = 0L
+            var count = 0
+            val issues = mutableListOf<String>()
+            val nativeFiles = mutableListOf<String>()
+            val scripts = mutableListOf<String>()
+            val seen = mutableSetOf<String>()
+            ZipFile(temp).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    count++
+                    if (!seen.add(entry.name)) issues.add("Повторяющаяся запись: ${entry.name}")
+                    val normalized = entry.name.replace('\\\\', '/')
+                    if (normalized.startsWith("/") || normalized.split("/").any { it == ".." }) {
+                        issues.add("Небезопасный путь: ${entry.name}")
+                    }
+                    if (entry.size > 100L * 1024L * 1024L) issues.add("Очень большой файл: ${entry.name} (${entry.size} байт)")
+                    if (entry.size > 0) totalBytes += entry.size
+                    val lower = normalized.lowercase()
+                    if (lower.endsWith(".so") || lower.endsWith(".dll") || lower.endsWith(".dylib")) nativeFiles.add(entry.name)
+                    if (lower.endsWith(".sh") || lower.endsWith(".bat") || lower.endsWith(".ps1") || lower.endsWith(".exe")) scripts.add(entry.name)
+                }
+            }
+            val report = buildString {
+                append("ПРОВЕРКА БЕЗОПАСНОСТИ JAR\\n\\nФайл: ${queryName(uri)}\\nЗаписей: $count\\nСуммарный заявленный размер: ${totalBytes / 1024} КБ\\n\\n")
+                append("Замечаний: ${issues.size}\\n")
+                append(issues.take(40).joinToString("\\n"))
+                append("\\n\\nНативные библиотеки: ${nativeFiles.size}\\n")
+                append(nativeFiles.take(20).joinToString("\\n"))
+                append("\\n\\nИсполняемые/скриптовые файлы: ${scripts.size}\\n")
+                append(scripts.take(20).joinToString("\\n"))
+                append("\\n\\nЭто структурная проверка архива, не антивирус и не гарантия безопасности.")
+            }
+            log(report)
+        } catch (e: Exception) {
+            log("Ошибка проверки безопасности: ${e.message}")
         } finally { temp.delete() }
     }
 
