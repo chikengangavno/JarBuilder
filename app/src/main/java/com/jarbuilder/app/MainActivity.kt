@@ -199,7 +199,7 @@ class MainActivity : Activity() {
                 val fullName = created.optString("full_name").ifBlank { error("GitHub не вернул имя репозитория") }
                 val archive64 = android.util.Base64.encodeToString(zip.readBytes(), android.util.Base64.NO_WRAP)
                 putGitHubContent(fullName, "mod-source.zip", archive64, token, "Upload private mod ZIP")
-                val workflow64 = android.util.Base64.encodeToString(privateModWorkflow.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+                val workflow64 = android.util.Base64.encodeToString(privateModWorkflow.replace("__GRADLE_TASK__", task).toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                 putGitHubContent(fullName, ".github/workflows/build-mod.yml", workflow64, token, "Add mod build workflow")
                 runOnUiThread { log("Исходники загружены в private/$fullName. Запускаю Gradle…") }
                 githubRequestJson("https://api.github.com/repos/$fullName/actions/workflows/build-mod.yml/dispatches", token, "POST",
