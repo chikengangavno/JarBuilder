@@ -277,7 +277,7 @@ jobs:
           unzip -q mod-source.zip -d unpacked
           root="$(find unpacked -mindepth 1 -maxdepth 1 | head -n 1)"
           count="$(find unpacked -mindepth 1 -maxdepth 1 | wc -l)"
-          if [ "$count" -eq 1 ] && [ -d "$root" ]; then cp -a "$root/." project/; else cp -a unpacked/. project/; fi
+          if [ "${'count"}count" -eq 1 ] && [ -d "${'root"}root" ]; then cp -a "$root/." project/; else cp -a unpacked/. project/; fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
