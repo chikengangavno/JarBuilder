@@ -135,7 +135,8 @@ class MainActivity : Activity() {
         tools.addView(toolRow("08", "Резервные копии проектов", "Сохранить ZIP проекта и восстановить его позже") { backupDialog() })
         tools.addView(toolRow("09", "Компиляция Java офлайн", "Скомпилировать .java из ZIP и собрать JAR") { pick(9) })
         tools.addView(toolRow("10", "Собрать мод из ZIP телефона", "Загрузить исходники и собрать Gradle-мод") { pick(11) })
-        tools.addView(toolRow("11", "Встроенная Fabric-сборка", "ZIP → ECJ → JAR без Termux; исходные зависимости берутся из ZIP") { pick(12) })
+        tools.addView(toolRow("11", "Встроенная Fabric-сборка", "ZIP → Java-компилятор → JAR без Termux") { pick(12) })
+        tools.addView(toolRow("12", "Проверить обновления", "Скачать и установить новую версию JarBuilder") { checkForAppUpdate() })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -145,7 +146,7 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
         }
         root.addView(logView)
-        root.addView(text("JARBUILDER  •  VERSION 0.6.0  •  ANDROID 10+", 10f, muted, true).apply {
+        root.addView(text("JARBUILDER  •  VERSION 0.6.2  •  ANDROID 10+", 10f, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(4))
         })
@@ -713,6 +714,72 @@ jobs:
         if (!found) error("В артефакте нет файла JAR.")
         ZipFile(output).use { it.entries() }
         return output
+    }
+
+
+    private fun checkForAppUpdate() {
+        log("ПРОВЕРКА ОБНОВЛЕНИЙ\\n\\nПодключаюсь к GitHub…")
+        Thread {
+            try {
+                val connection = (URL("https://api.github.com/repos/chikengangavno/JarBuilder/releases/latest").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000; readTimeout = 20000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "JarBuilder-Android")
+                }
+                val release = try {
+                    if (connection.responseCode !in 200..299) error("GitHub вернул HTTP ${connection.responseCode}")
+                    JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                } finally { connection.disconnect() }
+                val tag = release.optString("tag_name")
+                val assets = release.optJSONArray("assets") ?: error("В релизе нет APK")
+                var apkUrl = ""
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    if (asset.optString("name").endsWith(".apk", true)) { apkUrl = asset.optString("browser_download_url"); break }
+                }
+                if (apkUrl.isBlank()) error("В последнем релизе не найден APK")
+                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
+                if (tag.removePrefix("v") == current) {
+                    runOnUiThread { log("ОБНОВЛЕНИЕ НЕ ТРЕБУЕТСЯ\\n\\nУстановлена последняя версия: $current") }
+                    return@Thread
+                }
+                runOnUiThread { log("НАЙДЕНО ОБНОВЛЕНИЕ\\n\\nУстановлена: $current\\nДоступна: $tag\\n\\nСкачиваю APK…") }
+                val updateDir = File(cacheDir, "updates").apply { mkdirs() }
+                val apk = File(updateDir, "JarBuilder-update.apk")
+                val download = (URL(apkUrl).openConnection() as HttpURLConnection).apply { connectTimeout = 20000; readTimeout = 60000; instanceFollowRedirects = true }
+                try {
+                    if (download.responseCode !in 200..299) error("Не удалось скачать APK: HTTP ${download.responseCode}")
+                    if (download.contentLengthLong > 150L * 1024L * 1024L) error("APK превышает лимит 150 МБ")
+                    download.inputStream.use { input -> FileOutputStream(apk).use { output ->
+                        val buffer = ByteArray(16384); var total = 0L
+                        while (true) { val n = input.read(buffer); if (n < 0) break; total += n
+                            if (total > 150L * 1024L * 1024L) error("APK превышает лимит 150 МБ")
+                            output.write(buffer, 0, n)
+                        }
+                    } }
+                } finally { download.disconnect() }
+                if (apk.length() < 100_000L) error("Скачанный APK слишком маленький или повреждён")
+                runOnUiThread {
+                    try {
+                        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                            log("APK скачан. Разреши установку обновлений для JarBuilder в настройках Android, затем снова нажми «Проверить обновления».")
+                            val settings = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                            startActivity(settings)
+                        } else {
+                            log("APK скачан. Открываю системную установку…")
+                            startActivity(intent)
+                        }
+                    } catch (e: Exception) { log("Не удалось запустить установщик: ${e.message}") }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { log("ОШИБКА ОБНОВЛЕНИЯ\\n\\n${e.message ?: e.javaClass.simpleName}") }
+            }
+        }.start()
     }
 
     private fun primaryButton(label: String, action: () -> Unit) = TextView(this).apply {
