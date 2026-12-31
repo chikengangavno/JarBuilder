@@ -5,6 +5,7 @@ plugins {
 
 val compileAndroidCompilerApiShim by tasks.registering(org.gradle.api.tasks.compile.JavaCompile::class) {
     source(file("src/shims/java/javax/lang/model/SourceVersion.java"))
+    classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir("generated/compiler-api-shim/classes"))
     options.release.set(8)
     options.encoding = "UTF-8"
