@@ -144,7 +144,7 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
         }
         root.addView(logView)
-        root.addView(text("JARBUILDER  •  VERSION 0.4.3  •  ANDROID 10+", 10f, muted, true).apply {
+        root.addView(text("JARBUILDER  •  VERSION 0.4.4  •  ANDROID 10+", 10f, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(4))
         })
@@ -329,7 +329,7 @@ jobs:
             else mvn -B -DskipTests __GRADLE_TASK__ 2>&1 | tee "${'$'}GITHUB_WORKSPACE/build.log"
             fi
           elif [ -f ./gradlew ]; then
-            chmod +x ./gradlew
+            if [ ! -x ./gradlew ]; then echo "AUTO-FIX: добавляю право запуска gradlew. Меняется только разрешение файла; код и зависимости не затрагиваются."; chmod +x ./gradlew; else echo "AUTO-FIX: gradlew уже исполняемый, изменений нет."; fi
             ./gradlew --no-daemon --stacktrace __GRADLE_TASK__ 2>&1 | tee "${'$'}GITHUB_WORKSPACE/build.log"
           else
             gradle --no-daemon --stacktrace __GRADLE_TASK__ 2>&1 | tee "${'$'}GITHUB_WORKSPACE/build.log"
