@@ -1031,9 +1031,17 @@ jobs:
                     if (isTestJava) { testSourceCount++; continue }
                     val isJava = lower.endsWith(".java") &&
                         !lower.startsWith("build/") && !lower.startsWith("target/")
-                    val isLibrary = lower.endsWith(".jar") &&
-                        (lower.startsWith("libs/") || lower.startsWith("lib/") ||
-                         "/libs/" in "/$lower" || "/lib/" in "/$lower" || !name.contains("/"))
+                    val libraryPath = lower.startsWith("libs/") || lower.startsWith("lib/") ||
+                        lower.startsWith("dependencies/") || lower.startsWith("gradle/dependencies/") ||
+                        lower.startsWith("build/dependencies/") || lower.startsWith("target/dependency/") ||
+                        "/libs/" in "/$lower" || "/lib/" in "/$lower" ||
+                        "/dependencies/" in "/$lower" || "/.m2/repository/" in "/$lower" ||
+                        "/.gradle/caches/modules-2/files-2.1/" in "/$lower"
+                    val isBuildOutputJar = lower.startsWith("build/libs/") ||
+                        "/build/libs/" in "/$lower" || lower.startsWith("target/") ||
+                        "/target/" in "/$lower"
+                    val isLibrary = lower.endsWith(".jar") && libraryPath && !isBuildOutputJar ||
+                        lower.endsWith(".jar") && !name.contains("/") && !isBuildOutputJar
                     val resourcePrefix = when {
                         "src/main/resources/" in name -> name.substringAfter("src/main/resources/")
                         "src/resources/" in name -> name.substringAfter("src/resources/")
@@ -1083,7 +1091,9 @@ jobs:
 
             val bootClasspath = bootCandidates.split(File.pathSeparator).filter { File(it).exists() }.joinToString(File.pathSeparator)
             if (bootClasspath.isBlank()) error("Системная Java-библиотека Android не найдена.")
-            val classpath = dependencies.joinToString(File.pathSeparator) { it.absolutePath }.ifBlank { bootClasspath }
+            val classpath = (listOf(bootClasspath) + dependencies.map { it.absolutePath })
+                .distinct()
+                .joinToString(File.pathSeparator)
             val args = mutableListOf(
                 "-encoding", "UTF-8",
                 "-source", "8",
@@ -1095,7 +1105,13 @@ jobs:
             )
             args.addAll(sourceFiles.map { it.absolutePath })
 
-            runOnUiThread { log("КОМПИЛЯЦИЯ JAVA\n\nИсходников: $sourceCount\nJAR-зависимостей: $dependencyCount\n\nЗапускаю Eclipse Java Compiler…") }
+            runOnUiThread {
+                val dependencyNames = dependencies.take(12).joinToString("\n") { it.name }
+                log("КОМПИЛЯЦИЯ JAVA\n\nИсходников: $sourceCount\nJAR-зависимостей: $dependencyCount" +
+                    (if (dependencyNames.isNotBlank()) "\n$dependencyNames" else "") +
+                    (if (dependencyCount > 12) "\n…и ещё ${dependencyCount - 12}" else "") +
+                    "\n\nЗапускаю Eclipse Java Compiler…")
+            }
             val diagnostics = java.io.StringWriter()
             val writer = java.io.PrintWriter(diagnostics)
             val compiler = Class.forName("org.eclipse.jdt.core.compiler.batch.BatchCompiler")
