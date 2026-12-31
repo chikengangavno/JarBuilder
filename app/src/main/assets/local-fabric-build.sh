@@ -120,16 +120,33 @@ EOF
   fi
 else
   echo "Existing Gradle project detected: $ROOT"
-  if [ -f "$ROOT/gradle.properties" ]; then
-    if grep -q '^minecraft_version=' "$ROOT/gradle.properties"; then
-      sed -i 's/^minecraft_version=.*/minecraft_version=26.1.2/' "$ROOT/gradle.properties"
+  touch "$ROOT/gradle.properties"
+  setprop() {
+    key="$1"; value="$2"
+    if grep -q "^$key=" "$ROOT/gradle.properties"; then
+      sed -i "s|^$key=.*|$key=$value|" "$ROOT/gradle.properties"
     else
-      echo 'minecraft_version=26.1.2' >> "$ROOT/gradle.properties"
+      echo "$key=$value" >> "$ROOT/gradle.properties"
     fi
-  else
-    echo 'minecraft_version=26.1.2' > "$ROOT/gradle.properties"
+  }
+  setprop minecraft_version 26.1.2
+  setprop loader_version 0.19.5
+  setprop loom_version 1.18.2
+  setprop fabric_api_version '0.155.3+26.1.2'
+  for buildfile in "$ROOT/build.gradle" "$ROOT/build.gradle.kts"; do
+    [ -f "$buildfile" ] || continue
+    sed -i 's/fabric-loom/net.fabricmc.fabric-loom/g' "$buildfile"
+    sed -i 's/modImplementation/implementation/g; s/modCompileOnly/compileOnly/g; s/modApi/api/g; s/remapJar/jar/g' "$buildfile"
+    sed -i -E '/^[[:space:]]*mappings[[:space:]]+/d' "$buildfile"
+    sed -i -E "s|(id[[:space:]]+['\"]net.fabricmc.fabric-loom['\"][[:space:]]+version[[:space:]]+)'[^'\"]+'|\\11.18.2'|" "$buildfile" || true
+    sed -i -E 's|(id\(["\x27]net.fabricmc.fabric-loom["\x27]\)[[:space:]]+version[[:space:]]+)"[^"]+"|\11.18.2"|' "$buildfile" || true
+  done
+  if [ -f "$ROOT/src/main/resources/fabric.mod.json" ]; then
+    sed -i -E 's/"minecraft"[[:space:]]*:[[:space:]]*"[^"]+"/"minecraft": "~26.1.2"/' "$ROOT/src/main/resources/fabric.mod.json"
+    sed -i -E 's/"fabricloader"[[:space:]]*:[[:space:]]*"[^"]+"/"fabricloader": ">=0.19.5"/' "$ROOT/src/main/resources/fabric.mod.json"
+    sed -i -E 's/"java"[[:space:]]*:[[:space:]]*"[^"]+"/"java": ">=25"/' "$ROOT/src/main/resources/fabric.mod.json"
   fi
-  echo "Existing build scripts are preserved. The selected Minecraft version property was set to 26.1.2 where possible."
+  echo "Updated common Fabric properties and legacy 26.1 build syntax where detected; custom project logic is retained."
 fi
 
 cd "$ROOT"
