@@ -114,14 +114,38 @@ jobs:
         working-directory: project
         run: mvn --batch-mode package
 
+      - name: Build plain Java project when no build system is present
+        if: hashFiles('project/gradlew') == '' && hashFiles('project/build.gradle') == '' && hashFiles('project/build.gradle.kts') == '' && hashFiles('project/pom.xml') == ''
+        shell: bash
+        run: |
+          mkdir -p project/build/classes/java/main
+          mapfile -d '' SOURCES < <(find project -type f -name '*.java' -print0)
+          if (( ${#SOURCES[@]} == 0 )); then
+            echo "No Gradle, Maven, or Java source files found."
+            exit 1
+          fi
+          javac -encoding UTF-8 -d project/build/classes/java/main "${SOURCES[@]}"
+          mkdir -p project/build/libs
+          jar --create --file project/build/libs/project.jar -C project/build/classes/java/main .
+
       - name: Collect JAR files
         shell: bash
         run: |
           mkdir -p output
-          find project -type f -path '*/build/libs/*.jar' -not -name '*-sources.jar' -not -name '*-javadoc.jar' -exec cp {} output/ \;
-          find project -type f -path '*/target/*.jar' -not -name '*-sources.jar' -not -name '*-javadoc.jar' -exec cp {} output/ \;
-          test -n "$(find output -maxdepth 1 -name '*.jar' -print -quit)" || { echo "No JAR produced"; exit 1; }
-
+          mapfile -d '' JARS < <(find project -type f -name '*.jar' \\
+            -not -name '*-sources.jar' -not -name '*-javadoc.jar' -print0)
+          if (( ${#JARS[@]} == 0 )); then
+            echo "Build completed but no JAR was produced."
+            echo "Check that the Gradle/Maven project applies a Java or Fabric Loom plugin and has a jar task."
+            exit 1
+          fi
+          for file in "${JARS[@]}"; do
+            relative="${file#project/}"
+            safe_name="${relative//\\//__}"
+            cp "$file" "output/$safe_name"
+            echo "Collected: $relative"
+          done
+          printf 'Total JAR files: %s\\n' "${#JARS[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: JarBuilder-project-JAR
