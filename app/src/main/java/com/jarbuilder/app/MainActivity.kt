@@ -793,7 +793,7 @@ class MainActivity : Activity() {
                     if (entry.isDirectory) continue
                     entriesSeen++
                     if (entriesSeen > 30000) error("В ZIP слишком много файлов (лимит 30 000).")
-                    val original = entry.name.replace('\\\\', '/')
+                    val original = entry.name.replace('\\', '/')
                     if (original.startsWith("/") || original.split("/").any { it == ".." }) continue
                     val lower = original.lowercase()
                     if (lower.endsWith(".sf") || lower.endsWith(".rsa") || lower.endsWith(".dsa") ||
