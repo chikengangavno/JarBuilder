@@ -131,7 +131,7 @@ class MainActivity : Activity() {
         tools.addView(toolRow("04", "Проверка безопасности JAR", "Подозрительные пути, файлы и структура") { pick(5) })
         tools.addView(toolRow("05", "Сборка Minecraft-мода", "Fabric Loom / Forge / NeoForge через Gradle") { cloudBuildDialog() })
         tools.addView(toolRow("06", "История сборок", "Последние успешные и неудачные сборки") { showBuildHistory() })
-        tools.addView(toolRow("07", "Локальная упаковка JAR", "Собрать JAR из готовых .class и ресурсов в ZIP") { pick(7) })
+        tools.addView(toolRow("07", "Офлайн-сборка мода из build", "Упаковать build/classes + ресурсы Fabric / Forge / NeoForge без интернета") { pick(7) })
         tools.addView(toolRow("08", "Резервные копии проектов", "Сохранить ZIP проекта и восстановить его позже") { backupDialog() })
         tools.addView(toolRow("09", "Компиляция Java офлайн", "Скомпилировать .java из ZIP и собрать JAR") { pick(9) })
         tools.addView(toolRow("10", "Собрать мод из ZIP телефона", "Загрузить исходники и собрать Gradle-мод") { pick(11) })
@@ -1149,6 +1149,7 @@ jobs:
             var classCount = 0
             var resourceCount = 0
             var expandedBytes = 0L
+            var modMetadataFound = false
             var entriesSeen = 0
             ZipFile(sourceZip).use { zip ->
                 val selected = linkedMapOf<String, java.util.zip.ZipEntry>()
@@ -1165,26 +1166,39 @@ jobs:
                         lower.endsWith(".ec") || lower == "meta-inf/manifest.mf") continue
 
                     val outputName = when {
-                        "/build/classes/java/main/" in original ->
+                        "/build/classes/java/main/" in "/$original" ->
                             original.substringAfter("/build/classes/java/main/")
                         original.startsWith("build/classes/java/main/") ->
                             original.removePrefix("build/classes/java/main/")
-                        "/build/classes/kotlin/main/" in original ->
+                        "/build/classes/kotlin/main/" in "/$original" ->
                             original.substringAfter("/build/classes/kotlin/main/")
                         original.startsWith("build/classes/kotlin/main/") ->
                             original.removePrefix("build/classes/kotlin/main/")
-                        "/build/resources/main/" in original ->
+                        "/build/classes/groovy/main/" in "/$original" ->
+                            original.substringAfter("/build/classes/groovy/main/")
+                        original.startsWith("build/classes/groovy/main/") ->
+                            original.removePrefix("build/classes/groovy/main/")
+                        "/build/resources/main/" in "/$original" ->
                             original.substringAfter("/build/resources/main/")
                         original.startsWith("build/resources/main/") ->
                             original.removePrefix("build/resources/main/")
-                        "/target/classes/" in original ->
+                        "/target/classes/" in "/$original" ->
                             original.substringAfter("/target/classes/")
                         original.startsWith("target/classes/") ->
                             original.removePrefix("target/classes/")
+                        "/src/main/resources/" in "/$original" ->
+                            original.substringAfter("/src/main/resources/")
                         original.startsWith("src/main/resources/") ->
                             original.removePrefix("src/main/resources/")
+                        "/out/production/" in "/$original" ->
+                            original.substringAfter("/out/production/").substringAfter("/")
+                        original.startsWith("out/production/") ->
+                            original.removePrefix("out/production/").substringAfter("/")
+                        original.startsWith("bin/") -> original.removePrefix("bin/")
+                        original.startsWith("classes/") -> original.removePrefix("classes/")
                         original.startsWith("META-INF/") || original.startsWith("assets/") ||
-                            original.startsWith("data/") -> original
+                            original.startsWith("data/") || lower == "fabric.mod.json" ||
+                            lower == "pack.mcmeta" || lower == "mcmod.info" -> original
                         lower.endsWith(".class") -> original
                         else -> ""
                     }
@@ -1193,14 +1207,20 @@ jobs:
 
                     val isClass = outputName.endsWith(".class", true)
                     val isResource = !isClass && (
-                        "/build/resources/main/" in original ||
+                        "/build/classes/java/main/" in "/$original" ||
+                        "/build/classes/kotlin/main/" in "/$original" ||
+                        "/build/classes/groovy/main/" in "/$original" ||
+                        "/build/resources/main/" in "/$original" ||
+                        original.startsWith("build/classes/") ||
                         original.startsWith("build/resources/main/") ||
-                        "/target/classes/" in original ||
+                        "/target/classes/" in "/$original" ||
                         original.startsWith("target/classes/") ||
+                        "/src/main/resources/" in "/$original" ||
                         original.startsWith("src/main/resources/") ||
                         original.startsWith("META-INF/") ||
                         original.startsWith("assets/") ||
-                        original.startsWith("data/")
+                        original.startsWith("data/") ||
+                        lower == "fabric.mod.json" || lower == "pack.mcmeta" || lower == "mcmod.info"
                     )
                     if (!isClass && !isResource) continue
                     if (entry.size > 100L * 1024L * 1024L) error("Файл внутри ZIP превышает лимит 100 МБ: $original")
@@ -1209,6 +1229,7 @@ jobs:
                     }
                 }
 
+                modMetadataFound = selected.keys.any { it.equals("fabric.mod.json", true) || it.equals("META-INF/mods.toml", true) || it.equals("META-INF/neoforge.mods.toml", true) || it.equals("mcmod.info", true) }
                 if (classCount == 0) {
                     error("В ZIP не найдены готовые .class-файлы. Эта функция упаковывает уже скомпилированные классы; ZIP только с .java пока нужно собирать через облачную сборку.")
                 }
@@ -1243,7 +1264,7 @@ jobs:
                 if (verified == 0) error("Получился пустой JAR.")
             }
             pendingJar = outputJar
-            saveBuildHistory("Успешно", queryName(uri), "Локально упаковано: $classCount классов, $resourceCount ресурсов")
+            saveBuildHistory("Успешно", queryName(uri), "Офлайн упаковано: $classCount классов, $resourceCount ресурсов; metadata=$modMetadataFound")
             log("ЛОКАЛЬНАЯ УПАКОВКА ГОТОВА\n\nКлассов: $classCount\nРесурсов: $resourceCount\nПроверенный распакованный объём: ${readableSize(expandedBytes)}\nJAR: ${outputJar.name}\n\nВыбери место сохранения.")
             val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
