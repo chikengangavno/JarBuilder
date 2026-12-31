@@ -903,10 +903,13 @@ class MainActivity : Activity() {
                 mainAttributes[Attributes.Name("Created-By")] = "JarBuilder"
             }
             var classCount = 0
+            var resourceAdded = 0
             JarOutputStream(FileOutputStream(outputJar), manifest).use { jar ->
                 val buffer = ByteArray(8192)
-                fun addFile(file: File, entryName: String) {
-                    if (entryName.isBlank() || entryName.startsWith("/") || entryName.split("/").any { it == ".." }) return
+                val addedEntries = mutableSetOf<String>()
+                fun addFile(file: File, entryName: String): Boolean {
+                    if (entryName.isBlank() || entryName.startsWith("/") ||
+                        entryName.split("/").any { it == ".." } || !addedEntries.add(entryName)) return false
                     jar.putNextEntry(JarEntry(entryName))
                     file.inputStream().use { input ->
                         while (true) {
@@ -916,13 +919,15 @@ class MainActivity : Activity() {
                         }
                     }
                     jar.closeEntry()
+                    return true
                 }
                 classesDir.walkTopDown().filter { it.isFile }.forEach { file ->
                     val name = file.relativeTo(classesDir).invariantSeparatorsPath
-                    addFile(file, name)
-                    classCount++
+                    if (addFile(file, name)) classCount++
                 }
-                resourceFiles.forEach { (file, name) -> addFile(file, name) }
+                resourceFiles.forEach { (file, name) ->
+                    if (addFile(file, name)) resourceAdded++
+                }
             }
             if (classCount == 0) error("Компилятор не создал .class-файлы.")
             ZipFile(outputJar).use { jar ->
