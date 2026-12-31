@@ -183,6 +183,7 @@ class MainActivity : Activity() {
                 createDownloadFile(folder, "build.sh", "text/x-shellscript", scriptFile)
                 createDownloadText(folder, "build-status.txt", "text/plain", "QUEUED\n")
                 createDownloadText(folder, "build.log", "text/plain", "")
+                createDownloadText(folder, "output.jar", "application/java-archive", "")
 
                 val command = Intent().apply {
                     setClassName("com.termux", "com.termux.app.RunCommandService")
