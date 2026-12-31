@@ -586,7 +586,7 @@ jobs:
             } catch (e: Exception) {
                 val failure = e.message?.take(500) ?: e.javaClass.simpleName
                 saveBuildHistory("Ошибка", if (archiveUrl.isNotBlank()) archiveUrl else repository, failure)
-                runOnUiThread { log("ОШИБКА ОБЛАЧНОЙ СБОРКИ\n\n${failure}") }
+                runOnUiThread { log(buildErrorReport("ОБЛАЧНАЯ СБОРКА", failure)) }
             }
         }.start()
     }
@@ -1421,7 +1421,7 @@ jobs:
             val compiled = compileMethod.invoke(null, args.toTypedArray(), writer, writer, null) as? Boolean
                 ?: error("Компилятор не вернул результат.")
             writer.flush()
-            if (!compiled) error("Компиляция завершилась с ошибками:\n${diagnostics.toString().take(3000)}")
+            if (!compiled) error("Компиляция завершилась с ошибками:\n${diagnostics.toString().takeLast(9000)}")
 
             val manifest = Manifest().apply {
                 mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
@@ -1471,8 +1471,8 @@ jobs:
             }
         } catch (e: Exception) {
             val failure = e.cause?.message ?: e.message ?: e.javaClass.simpleName
-            saveBuildHistory("Ошибка", queryName(uri), failure.take(500))
-            runOnUiThread { log("ОШИБКА ЛОКАЛЬНОЙ КОМПИЛЯЦИИ\n\n${failure.take(500)}") }
+            saveBuildHistory("Ошибка", queryName(uri), buildErrorReport("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ", failure).take(900))
+            runOnUiThread { log(buildErrorReport("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ", failure)) }
         } finally {
             work.deleteRecursively()
         }
@@ -1685,7 +1685,7 @@ jobs:
         } catch (e: Exception) {
             val failure = e.message?.take(500) ?: e.javaClass.simpleName
             saveBuildHistory("Ошибка", queryName(uri), failure)
-            log("ОШИБКА ЛОКАЛЬНОЙ УПАКОВКИ\n\n$failure")
+            log(buildErrorReport("ЛОКАЛЬНАЯ УПАКОВКА", failure))
         } finally {
             sourceZip.delete()
         }
@@ -1783,6 +1783,41 @@ jobs:
             }
         }
         return result
+    }
+
+
+    private fun buildErrorReport(stage: String, raw: String): String {
+        val message = raw.trim().ifBlank { "Неизвестная ошибка" }
+        val lower = message.lowercase()
+        val advice = when {
+            "cannot find symbol" in lower || ("package " in lower && " does not exist" in lower) || "unresolved reference" in lower || "could not resolve" in lower ->
+                "Не найдена зависимость или API. Проверь импорты и версии Minecraft/Fabric/Forge; добавь совместимый JAR в libs/ или Gradle dependencies. Для Minecraft-классов используй облачную сборку с Loom."
+            "javax.lang.model" in lower || "sourceversion" in lower || "no class def found" in lower ->
+                "Проект использует API полного JDK, которого нет во встроенном Android-компиляторе. Попробуй облачную Gradle-сборку; проверь Java toolchain и зависимости."
+            "source option" in lower || "target option" in lower || "invalid source release" in lower || ("release version" in lower && "not supported" in lower) ->
+                "Несовместимая версия Java. Сверь sourceCompatibility, targetCompatibility и toolchain с требуемой версией проекта (например 17, 21 или 25)."
+            "public class" in lower && "should be declared" in lower ->
+                "Имя .java-файла не совпадает с именем public-класса. Переименуй файл так, чтобы имена совпадали."
+            "duplicate class" in lower || "already defined" in lower ->
+                "Класс попал в сборку несколько раз. Удали дубликат исходника или повторно подключённую зависимость."
+            "unsupported class file major version" in lower || "class file has wrong version" in lower ->
+                "JAR-зависимость собрана более новой Java. Запусти сборку с подходящей JDK или возьми совместимую версию зависимости."
+            "исходники .java" in lower || "no java source" in lower ->
+                "В ZIP не найдены .java-файлы. Упакуй папку проекта целиком, включая src/main/java."
+            "zip" in lower && ("invalid" in lower || "end header" in lower || "unexpected end" in lower || "malformed" in lower) ->
+                "Архив повреждён или неполный. Пересоздай ZIP и проверь его архиватором."
+            "401" in lower || "bad credentials" in lower ->
+                "GitHub отклонил токен. Проверь, что токен действителен и имеет нужные права."
+            "403" in lower || "resource not accessible" in lower ->
+                "Недостаточно прав GitHub. Разреши Actions и доступ к репозиторию; для приватного репозитория нужны соответствующие scopes."
+            "no production jar" in lower || "remapjar" in lower || "jar-артефакт не найден" in lower ->
+                "JAR не создан или не найден. Для Fabric Loom запусти remapJar; проверь build/libs/ и исключи *-dev.jar."
+            "could not find" in lower || "could not resolve" in lower || "timed out" in lower || "unknownhost" in lower || "network is unreachable" in lower ->
+                "Не удалось загрузить зависимость. Проверь интернет, репозитории Maven/Gradle и координаты зависимости; повтори облачную сборку."
+            else ->
+                "Автоматически менять исходники небезопасно. Проверь первую ошибку компилятора и указанную строку/файл. Для Gradle/Fabric попробуй облачную сборку."
+        }
+        return "ДИАГНОСТИКА ОШИБКИ · $stage\n\nЧТО ИСПРАВИТЬ\n$advice\n\nПОЛНЫЙ ФРАГМЕНТ ЛОГА\n\${message.takeLast(9000)}"
     }
 
     private fun log(message: String) {
