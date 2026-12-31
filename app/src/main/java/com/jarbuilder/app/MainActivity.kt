@@ -766,7 +766,7 @@ class MainActivity : Activity() {
     }
 
     private fun compileJavaProject(uri: Uri) {
-        log("ФАЙЛ ВЫБРАН: ${queryName(uri)}\\n\\nПодготовка проекта…")
+        log("ФАЙЛ ВЫБРАН: ${queryName(uri)}\n\nПодготовка проекта…")
         Thread {
         val work = File(cacheDir, "java-compile-${System.currentTimeMillis()}")
         val archive = File(work, "source.zip")
@@ -938,7 +938,7 @@ class MainActivity : Activity() {
             pendingJar = outputJar
             saveBuildHistory("Успешно", queryName(uri), "Локально скомпилировано: $sourceCount исходников, $classCount классов")
             runOnUiThread {
-                log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\\n\\nИсходников: $sourceCount\\nСкомпилировано классов: $classCount\\nЗависимостей JAR: $dependencyCount\\nРесурсов добавлено: $resourceAdded\\nРазмер JAR: ${readableSize(outputJar.length())}\\n\\nВыбери место сохранения.")
+                log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов добавлено: $resourceAdded\nРазмер JAR: ${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
                 val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "application/java-archive"
