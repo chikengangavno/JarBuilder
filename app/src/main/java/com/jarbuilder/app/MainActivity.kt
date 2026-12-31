@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private var compareA: File? = null
     private var compareB: File? = null
     private var pendingJar: File? = null
+    private var pendingBackup: File? = null
 
     private val bg get() = if (dark) Color.rgb(15, 18, 24) else Color.rgb(245, 246, 248)
     private val panel get() = if (dark) Color.rgb(25, 30, 39) else Color.WHITE
@@ -131,6 +132,7 @@ class MainActivity : Activity() {
         tools.addView(toolRow("05", "Облачная сборка GitHub", "Собрать публичный Gradle / Maven проект в JAR") { cloudBuildDialog() })
         tools.addView(toolRow("06", "История сборок", "Последние успешные и неудачные сборки") { showBuildHistory() })
         tools.addView(toolRow("07", "Локальная упаковка JAR", "Собрать JAR из готовых .class и ресурсов в ZIP") { pick(7) })
+        tools.addView(toolRow("08", "Резервные копии проектов", "Сохранить ZIP проекта и восстановить его позже") { backupDialog() })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -454,6 +456,15 @@ class MainActivity : Activity() {
             }
             5 -> securityCheck(uri)
             7 -> buildLocalJar(uri)
+            8 -> createProjectBackup(uri)
+            10 -> {
+                val source = pendingBackup ?: return
+                try {
+                    contentResolver.openOutputStream(uri)?.use { output -> source.inputStream().use { it.copyTo(output) } }
+                        ?: error("Не удалось открыть место сохранения.")
+                    log("Резервная копия восстановлена: ${queryName(uri)}")
+                } catch (e: Exception) { log("Ошибка восстановления: ${e.message}") }
+            }
             6 -> {
                 val source = pendingJar ?: return
                 try {
@@ -657,6 +668,75 @@ class MainActivity : Activity() {
         } finally { temp.delete() }
     }
 
+
+
+    private fun backupDirectory(): File = File(filesDir, "project_backups").apply { mkdirs() }
+    private fun backupDialog() {
+        val backups = backupDirectory().listFiles()?.filter { it.isFile && it.extension.equals("zip", true) }?.sortedByDescending { it.lastModified() }.orEmpty()
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(text("Копии хранятся внутри приложения. Последние 10 архивов сохраняются автоматически.", 12f, muted))
+            addView(primaryButton("Создать копию ZIP-проекта") { pick(8) }.apply { setPadding(0, dp(12), 0, dp(12)) })
+            addView(primaryButton("Открыть список копий (${backups.size})") { showProjectBackups() }.apply { setPadding(0, dp(4), 0, dp(4)) })
+        }
+        AlertDialog.Builder(this).setTitle("Резервные копии").setView(body).setNegativeButton("Закрыть", null).show()
+    }
+    private fun createProjectBackup(uri: Uri) {
+        val sourceName = queryName(uri)
+        val safeName = sourceName.substringBeforeLast('.', sourceName).replace(Regex("[^A-Za-z0-9А-Яа-я_-]"), "_").take(40).ifBlank { "project" }
+        val target = File(backupDirectory(), "${safeName}-${System.currentTimeMillis()}.zip")
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(target).use { output ->
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 250L * 1024L * 1024L) error("Архив больше лимита резервной копии 250 МБ.")
+                        output.write(buffer, 0, count)
+                    }
+                }
+            } ?: error("Не удалось прочитать выбранный ZIP.")
+            val backups = backupDirectory().listFiles()?.filter { it.isFile && it.extension.equals("zip", true) }?.sortedByDescending { it.lastModified() }.orEmpty()
+            backups.drop(10).forEach { it.delete() }
+            saveBuildHistory("Резервная копия", sourceName, target.name)
+            log("РЕЗЕРВНАЯ КОПИЯ СОЗДАНА\n\nИсточник: $sourceName\nРазмер: ${readableSize(target.length())}\nХранение: внутренняя папка приложения\n\nСохранено копий: ${minOf(10, backups.size + 1)}")
+            Toast.makeText(this, "Резервная копия сохранена", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            target.delete()
+            log("ОШИБКА РЕЗЕРВНОГО КОПИРОВАНИЯ\n\n${e.message}")
+        }
+    }
+    private fun showProjectBackups() {
+        val backups = backupDirectory().listFiles()?.filter { it.isFile && it.extension.equals("zip", true) }?.sortedByDescending { it.lastModified() }.orEmpty()
+        if (backups.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Резервные копии").setMessage("Пока нет сохранённых копий. Нажми «Создать копию ZIP-проекта».").setPositiveButton("Закрыть", null).show()
+            return
+        }
+        val labels = backups.map { file ->
+            val date = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(file.lastModified()))
+            "${file.name}\n$date · ${readableSize(file.length())}"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Резервные копии · ${backups.size}").setItems(labels) { _, index ->
+            val selected = backups[index]
+            AlertDialog.Builder(this).setTitle(selected.name).setItems(arrayOf("Восстановить в выбранную папку", "Удалить копию")) { _, action ->
+                if (action == 0) {
+                    pendingBackup = selected
+                    val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_TITLE, selected.name)
+                    }
+                    startActivityForResult(save, 10)
+                } else {
+                    if (selected.delete()) log("Резервная копия удалена: ${selected.name}") else log("Не удалось удалить резервную копию.")
+                }
+            }.setNegativeButton("Отмена", null).show()
+        }.setPositiveButton("Закрыть", null).show()
+    }
 
     private fun buildLocalJar(uri: Uri) {
         val sourceZip = File(cacheDir, "local-project-${System.currentTimeMillis()}.zip")
