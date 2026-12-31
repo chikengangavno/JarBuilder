@@ -1490,7 +1490,7 @@ class MainActivity : Activity() {
             )
         }?.trim()?.take(700) ?: lines.firstOrNull { it.isNotBlank() }?.trim()?.take(700) ?: "Не удалось определить строку ошибки"
 
-        val locationMatch = Regex("""([A-Za-z0-9_./\\\\-]+\\.(?:java|kt|gradle|kts)):(\\d+)(?::(\\d+))?""")
+        val locationMatch = Regex("""([A-Za-z0-9_./-]+\.(?:java|kt|gradle|kts)):(\d+)(?::(\d+))?""")
             .find(message)
         val location = locationMatch?.let {
             val column = it.groupValues.getOrNull(3).orEmpty()
