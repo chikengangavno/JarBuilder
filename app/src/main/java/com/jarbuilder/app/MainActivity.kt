@@ -696,23 +696,63 @@ jobs:
         return target
     }
 
-    private fun extractFirstJar(archive: File): File {
-        val output = File(cacheDir, "JarBuilder-result.jar")
-        var found = false
-        ZipInputStream(archive.inputStream().buffered()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                val name = entry.name.substringAfterLast('/')
-                if (!entry.isDirectory && name.endsWith(".jar", ignoreCase = true) && name.isNotBlank()) {
-                    FileOutputStream(output).use { out -> zip.copyTo(out) }
-                    found = true
-                    break
+    private fun validateJarFile(file: File): Int {
+        if (!file.isFile || file.length() <= 22L) error("JAR пустой или слишком маленький.")
+        var fileCount = 0
+        var classCount = 0
+        ZipFile(file).use { jar ->
+            val entries = jar.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory) continue
+                fileCount++
+                if (entry.name.endsWith(".class", ignoreCase = false) && entry.size > 0L) classCount++
+                // Read every entry fully so CRC/truncation errors are detected before saving.
+                jar.getInputStream(entry).use { input ->
+                    val buffer = ByteArray(8192)
+                    while (input.read(buffer) != -1) { }
                 }
-                zip.closeEntry()
             }
         }
-        if (!found) error("В артефакте нет файла JAR.")
-        ZipFile(output).use { it.entries() }
+        if (fileCount == 0) error("JAR не содержит файлов.")
+        if (classCount == 0) error("JAR не содержит скомпилированных .class-файлов.")
+        return classCount
+    }
+
+    private fun extractFirstJar(archive: File): File {
+        if (!archive.isFile || archive.length() <= 22L) error("ZIP-артефакт пустой или повреждён.")
+        val candidates = mutableListOf<File>()
+        var index = 0
+        var rejectedReason = "В артефакте нет файла JAR."
+        ZipFile(archive).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory || !entry.name.endsWith(".jar", ignoreCase = true)) continue
+                val candidate = File(cacheDir, "jarbuilder-candidate-${index++}.jar")
+                try {
+                    zip.getInputStream(entry).use { input ->
+                        FileOutputStream(candidate).use { output -> input.copyTo(output) }
+                    }
+                    validateJarFile(candidate)
+                    candidates.add(candidate)
+                } catch (e: Exception) {
+                    rejectedReason = "${entry.name}: ${e.message ?: "неверная структура JAR"}"
+                    candidate.delete()
+                }
+            }
+        }
+        if (candidates.isEmpty()) error("Не найден ни один полноценный JAR с .class-файлами. Последняя ошибка: $rejectedReason")
+        // Prefer the largest validated production archive; the workflow already excludes sources/dev JARs.
+        val best = candidates.maxByOrNull { it.length() } ?: error("Не удалось выбрать JAR.")
+        val output = File(cacheDir, "JarBuilder-result.jar")
+        if (output.exists() && !output.delete()) error("Не удалось заменить предыдущий результат сборки.")
+        if (!best.renameTo(output)) {
+            best.copyTo(output, overwrite = true)
+            best.delete()
+        }
+        candidates.filter { it != best }.forEach { it.delete() }
+        validateJarFile(output)
         return output
     }
 
