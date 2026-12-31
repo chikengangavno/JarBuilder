@@ -131,7 +131,7 @@ class MainActivity : Activity() {
         tools.addView(toolRow("04", "Проверка безопасности JAR", "Подозрительные пути, файлы и структура") { pick(5) })
         tools.addView(toolRow("05", "Сборка Minecraft-мода", "Fabric Loom / Forge / NeoForge через Gradle") { cloudBuildDialog() })
         tools.addView(toolRow("06", "История сборок", "Последние успешные и неудачные сборки") { showBuildHistory() })
-        tools.addView(toolRow("07", "Офлайн-сборка мода из build", "Упаковать build/classes + ресурсы Fabric / Forge / NeoForge без интернета") { pick(7) })
+        tools.addView(toolRow("07", "Офлайн-сборка мода из ZIP", "Использовать готовый production JAR или собрать его из build/classes и ресурсов") { pick(7) })
         tools.addView(toolRow("08", "Резервные копии проектов", "Сохранить ZIP проекта и восстановить его позже") { backupDialog() })
         tools.addView(toolRow("09", "Компиляция Java офлайн", "Скомпилировать .java из ZIP и собрать JAR") { pick(9) })
         tools.addView(toolRow("10", "Собрать мод из ZIP телефона", "Загрузить исходники и собрать Gradle-мод") { pick(11) })
@@ -1196,6 +1196,61 @@ jobs:
             var modMetadataFound = false
             var entriesSeen = 0
             ZipFile(sourceZip).use { zip ->
+                val readyJar = zip.entries().asSequence()
+                    .filter { entry ->
+                        if (entry.isDirectory) return@filter false
+                        val path = entry.name.replace('\\', '/').lowercase()
+                        val inOutputFolder = path.contains("/build/libs/") || path.startsWith("build/libs/") ||
+                            path.contains("/target/") || path.startsWith("target/")
+                        inOutputFolder && path.endsWith(".jar") &&
+                            !path.endsWith("-dev.jar") && !path.endsWith("-sources.jar") &&
+                            !path.endsWith("-javadoc.jar") && !path.substringAfterLast('/').startsWith("original-")
+                    }
+                    .sortedBy { entry ->
+                        val name = entry.name.lowercase()
+                        when {
+                            "remapped" in name -> 0
+                            "shadow" in name || "-all" in name -> 1
+                            else -> 2
+                        }
+                    }
+                    .firstOrNull()
+                if (readyJar != null) {
+                    if (readyJar.size > 150L * 1024L * 1024L) error("Готовый JAR превышает лимит 150 МБ.")
+                    zip.getInputStream(readyJar).use { input ->
+                        FileOutputStream(outputJar).use { output -> input.copyTo(output) }
+                    }
+                    var readyClassCount = 0
+                    var readyResourceCount = 0
+                    ZipFile(outputJar).use { builtJar ->
+                        val builtEntries = builtJar.entries().asSequence().filter { !it.isDirectory }.toList()
+                        readyClassCount = builtEntries.count { it.name.endsWith(".class", true) }
+                        readyResourceCount = builtEntries.count { !it.name.endsWith(".class", true) }
+                        modMetadataFound = builtEntries.any {
+                            it.name.equals("fabric.mod.json", true) ||
+                                it.name.equals("META-INF/mods.toml", true) ||
+                                it.name.equals("META-INF/neoforge.mods.toml", true) ||
+                                it.name.equals("mcmod.info", true)
+                        }
+                    }
+                    if (readyClassCount > 0) {
+                        pendingJar = outputJar
+                        saveBuildHistory("Успешно", queryName(uri), "Использован готовый production JAR: " + readyJar.name)
+                        log("ГОТОВЫЙ MOD JAR НАЙДЕН\n\nФайл: " + readyJar.name +
+                            "\nКлассов: " + readyClassCount +
+                            "\nРесурсов: " + readyResourceCount +
+                            "\nМетаданные мода: " + if (modMetadataFound) "найдены" else "не найдены" +
+                            "\n\nJAR уже собран проектом; Gradle/Loom повторно не запускались. Выбери место сохранения.")
+                        val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/java-archive"
+                            putExtra(Intent.EXTRA_TITLE, readyJar.name)
+                        }
+                        runOnUiThread { startActivityForResult(save, 6) }
+                        return
+                    }
+                    outputJar.delete()
+                }
                 val selected = linkedMapOf<String, java.util.zip.ZipEntry>()
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
