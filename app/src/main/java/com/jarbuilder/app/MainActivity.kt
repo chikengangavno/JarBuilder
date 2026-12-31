@@ -275,7 +275,7 @@ class MainActivity : Activity() {
                     val entry = entries.nextElement()
                     count++
                     if (!seen.add(entry.name)) issues.add("Повторяющаяся запись: ${entry.name}")
-                    val normalized = entry.name.replace('\\\\', '/')
+                    val normalized = entry.name.replace('\\', '/')
                     if (normalized.startsWith("/") || normalized.split("/").any { it == ".." }) {
                         issues.add("Небезопасный путь: ${entry.name}")
                     }
@@ -287,14 +287,14 @@ class MainActivity : Activity() {
                 }
             }
             val report = buildString {
-                append("ПРОВЕРКА БЕЗОПАСНОСТИ JAR\\n\\nФайл: ${queryName(uri)}\\nЗаписей: $count\\nСуммарный заявленный размер: ${totalBytes / 1024} КБ\\n\\n")
-                append("Замечаний: ${issues.size}\\n")
-                append(issues.take(40).joinToString("\\n"))
-                append("\\n\\nНативные библиотеки: ${nativeFiles.size}\\n")
-                append(nativeFiles.take(20).joinToString("\\n"))
-                append("\\n\\nИсполняемые/скриптовые файлы: ${scripts.size}\\n")
-                append(scripts.take(20).joinToString("\\n"))
-                append("\\n\\nЭто структурная проверка архива, не антивирус и не гарантия безопасности.")
+                append("ПРОВЕРКА БЕЗОПАСНОСТИ JAR\n\nФайл: ${queryName(uri)}\nЗаписей: $count\nСуммарный заявленный размер: ${totalBytes / 1024} КБ\n\n")
+                append("Замечаний: ${issues.size}\n")
+                append(issues.take(40).joinToString("\n"))
+                append("\n\nНативные библиотеки: ${nativeFiles.size}\n")
+                append(nativeFiles.take(20).joinToString("\n"))
+                append("\n\nИсполняемые/скриптовые файлы: ${scripts.size}\n")
+                append(scripts.take(20).joinToString("\n"))
+                append("\n\nЭто структурная проверка архива, не антивирус и не гарантия безопасности.")
             }
             log(report)
         } catch (e: Exception) {
