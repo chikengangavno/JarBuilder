@@ -290,19 +290,19 @@ jobs:
           fi
           echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="${'$'}(find "${' -maxdepth 5 -type f \\( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \\) -print)"
+          CONFIGS="${'$'}(find "${'$'}ROOT" -maxdepth 5 -type f \\( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \\) -print)"
           if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion[.]of[(]25[)]|jvmToolchain[(]25[)]|<maven.compiler.(release|source)>25|<java.version>25' ${'$'}CONFIGS; then JAVA_VERSION=25
           elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion[.]of[(]21[)]|jvmToolchain[(]21[)]|<maven.compiler.(release|source)>21|<java.version>21' ${'$'}CONFIGS; then JAVA_VERSION=21
           elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion[.]of[(]17[)]|jvmToolchain[(]17[)]|<maven.compiler.(release|source)>17|<java.version>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="${'$'}(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | grep -oE '[0-9]+[.][0-9]+([.][0-9]+)?' | head -n1 || true)"
-            if [[ "${' == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1[.](20[.][5-9]|2[1-9][.]) ]]; then JAVA_VERSION=21
+            MC_VERSION="${'$'}(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | grep -oE '[0-9]+[.][0-9]+([.][0-9]+)?' | head -n1 || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1[.](20[.][5-9]|2[1-9][.]) ]]; then JAVA_VERSION=21
             fi
           fi
           echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
           GRADLE_VERSION=8.14
-          if [ "${' = "25" ]; then GRADLE_VERSION=9.2.1; fi
+          if [ "${'$'}JAVA_VERSION" = "25" ]; then GRADLE_VERSION=9.2.1; fi
           echo "gradle=${'$'}GRADLE_VERSION" >> "${'$'}GITHUB_OUTPUT"
           echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION; Gradle: ${'$'}GRADLE_VERSION"
       - uses: actions/setup-java@v4
