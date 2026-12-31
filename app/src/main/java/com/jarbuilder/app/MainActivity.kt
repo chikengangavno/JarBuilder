@@ -133,6 +133,7 @@ class MainActivity : Activity() {
         tools.addView(toolRow("06", "История сборок", "Последние успешные и неудачные сборки") { showBuildHistory() })
         tools.addView(toolRow("07", "Локальная упаковка JAR", "Собрать JAR из готовых .class и ресурсов в ZIP") { pick(7) })
         tools.addView(toolRow("08", "Резервные копии проектов", "Сохранить ZIP проекта и восстановить его позже") { backupDialog() })
+        tools.addView(toolRow("09", "Компиляция Java офлайн", "Скомпилировать .java из ZIP и собрать JAR") { pick(9) })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -457,6 +458,7 @@ class MainActivity : Activity() {
             5 -> securityCheck(uri)
             7 -> buildLocalJar(uri)
             8 -> createProjectBackup(uri)
+            9 -> compileJavaProject(uri)
             10 -> {
                 val source = pendingBackup ?: return
                 try {
@@ -761,6 +763,177 @@ class MainActivity : Activity() {
                 }
             }.setNegativeButton("Отмена", null).show()
         }.setPositiveButton("Закрыть", null).show()
+    }
+
+    private fun compileJavaProject(uri: Uri) {
+        val work = File(cacheDir, "java-compile-\${System.currentTimeMillis()}")
+        val archive = File(work, "source.zip")
+        val sourcesDir = File(work, "sources")
+        val classesDir = File(work, "classes")
+        val resourcesDir = File(work, "resources")
+        val librariesDir = File(work, "libs")
+        val outputJar = File(cacheDir, "JarBuilder-compiled-\${System.currentTimeMillis()}.jar")
+        try {
+            work.mkdirs()
+            sourcesDir.mkdirs()
+            classesDir.mkdirs()
+            resourcesDir.mkdirs()
+            librariesDir.mkdirs()
+
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(archive).use { output ->
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 250L * 1024L * 1024L) error("ZIP проекта больше лимита 250 МБ.")
+                        output.write(buffer, 0, count)
+                    }
+                }
+            } ?: error("Не удалось открыть ZIP проекта.")
+
+            var sourceCount = 0
+            var resourceCount = 0
+            var dependencyCount = 0
+            var entryCount = 0
+            var expandedBytes = 0L
+            val sourceFiles = mutableListOf<File>()
+            val dependencies = mutableListOf<File>()
+            val resourceFiles = mutableListOf<Pair<File, String>>()
+
+            ZipFile(archive).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.isDirectory) continue
+                    entryCount++
+                    if (entryCount > 30000) error("В ZIP слишком много файлов (лимит 30 000).")
+                    val name = entry.name.replace('\\', '/')
+                    if (name.startsWith("/") || name.split("/").any { it == ".." }) continue
+                    val lower = name.lowercase()
+                    if (entry.size > 100L * 1024L * 1024L) error("Файл внутри ZIP превышает лимит 100 МБ: $name")
+
+                    val isJava = lower.endsWith(".java") &&
+                        !lower.startsWith("build/") && !lower.startsWith("target/")
+                    val isLibrary = lower.endsWith(".jar") &&
+                        (lower.startsWith("libs/") || lower.startsWith("lib/") ||
+                         lower.startsWith("app/libs/") || !name.contains("/"))
+                    val resourcePrefix = when {
+                        "src/main/resources/" in name -> name.substringAfter("src/main/resources/")
+                        "src/resources/" in name -> name.substringAfter("src/resources/")
+                        name.startsWith("resources/") -> name.removePrefix("resources/")
+                        "app/src/main/resources/" in name -> name.substringAfter("app/src/main/resources/")
+                        else -> ""
+                    }
+                    if (!isJava && !isLibrary && resourcePrefix.isBlank()) continue
+
+                    val destination = when {
+                        isJava -> File(sourcesDir, "src\${sourceCount}_\${name.substringAfterLast('/')}")
+                        isLibrary -> File(librariesDir, "dep\${dependencyCount}_\${name.substringAfterLast('/')}")
+                        else -> File(resourcesDir, resourcePrefix)
+                    }
+                    destination.parentFile?.mkdirs()
+                    zip.getInputStream(entry).use { input ->
+                        FileOutputStream(destination).use { output ->
+                            val buffer = ByteArray(8192)
+                            var localBytes = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                localBytes += count
+                                expandedBytes += count
+                                if (localBytes > 100L * 1024L * 1024L) error("Распакованный файл превышает лимит 100 МБ: $name")
+                                if (expandedBytes > 1024L * 1024L * 1024L) error("Распакованный проект превышает лимит 1 ГБ.")
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    when {
+                        isJava -> { sourceFiles.add(destination); sourceCount++ }
+                        isLibrary -> { dependencies.add(destination); dependencyCount++ }
+                        else -> { resourceFiles.add(destination to resourcePrefix); resourceCount++ }
+                    }
+                }
+            }
+
+            if (sourceFiles.isEmpty()) error("В ZIP не найдены исходники .java. Выбери архив с Java-кодом.")
+            val bootCandidates = listOf(
+                System.getProperty("java.boot.class.path").orEmpty(),
+                "/system/framework/core-oj.jar:/system/framework/core-libart.jar",
+                "/apex/com.android.art/javalib/core-oj.jar:/apex/com.android.art/javalib/core-libart.jar"
+            ).firstOrNull { candidate ->
+                candidate.isNotBlank() && candidate.split(File.pathSeparator).any { File(it).exists() }
+            } ?: error("Не удалось найти системные Java-классы Android. Локальная компиляция на этой версии Android пока недоступна.")
+
+            val bootClasspath = bootCandidates.split(File.pathSeparator).filter { File(it).exists() }.joinToString(File.pathSeparator)
+            if (bootClasspath.isBlank()) error("Системная Java-библиотека Android не найдена.")
+            val classpath = dependencies.joinToString(File.pathSeparator) { it.absolutePath }.ifBlank { bootClasspath }
+            val args = mutableListOf(
+                "-encoding", "UTF-8",
+                "-source", "8",
+                "-target", "8",
+                "-proc:none",
+                "-d", classesDir.absolutePath,
+                "-bootclasspath", bootClasspath,
+                "-classpath", classpath
+            )
+            args.addAll(sourceFiles.map { it.absolutePath })
+
+            log("КОМПИЛЯЦИЯ JAVA\n\nИсходников: $sourceCount\nJAR-зависимостей: $dependencyCount\n\nЗапускаю Eclipse Java Compiler…")
+            val compiler = Class.forName("org.eclipse.jdt.internal.compiler.batch.Main")
+            val compileMethod = compiler.getMethod("compile", Array<String>::class.java)
+            val compiled = compileMethod.invoke(null, args.toTypedArray() as Any) as? Boolean
+                ?: error("Компилятор не вернул результат.")
+            if (!compiled) error("Компиляция завершилась с ошибками. Проверь исходники и добавленные JAR-зависимости.")
+
+            val manifest = Manifest().apply {
+                mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
+                mainAttributes[Attributes.Name("Created-By")] = "JarBuilder"
+            }
+            var classCount = 0
+            JarOutputStream(FileOutputStream(outputJar), manifest).use { jar ->
+                val buffer = ByteArray(8192)
+                fun addFile(file: File, entryName: String) {
+                    if (entryName.isBlank() || entryName.startsWith("/") || entryName.split("/").any { it == ".." }) return
+                    jar.putNextEntry(JarEntry(entryName))
+                    file.inputStream().use { input ->
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            jar.write(buffer, 0, count)
+                        }
+                    }
+                    jar.closeEntry()
+                }
+                classesDir.walkTopDown().filter { it.isFile }.forEach { file ->
+                    val name = file.relativeTo(classesDir).invariantSeparatorsPath
+                    addFile(file, name)
+                    classCount++
+                }
+                resourceFiles.forEach { (file, name) -> addFile(file, name) }
+            }
+            if (classCount == 0) error("Компилятор не создал .class-файлы.")
+            ZipFile(outputJar).use { jar ->
+                if (jar.entries().asSequence().none { !it.isDirectory }) error("Получился пустой JAR.")
+            }
+            pendingJar = outputJar
+            saveBuildHistory("Успешно", queryName(uri), "Локально скомпилировано: $sourceCount исходников, $classCount классов")
+            log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов: $resourceCount\nРазмер JAR: \${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
+            val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/java-archive"
+                putExtra(Intent.EXTRA_TITLE, outputJar.name)
+            }
+            startActivityForResult(save, 6)
+        } catch (e: Exception) {
+            val failure = e.cause?.message ?: e.message ?: e.javaClass.simpleName
+            saveBuildHistory("Ошибка", queryName(uri), failure.take(500))
+            log("ОШИБКА ЛОКАЛЬНОЙ КОМПИЛЯЦИИ\n\n\${failure.take(500)}")
+        } finally {
+            work.deleteRecursively()
+        }
     }
 
     private fun buildLocalJar(uri: Uri) {
