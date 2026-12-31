@@ -162,7 +162,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(taskInput); addView(tokenInput)
-            addView(text("ZIP загрузится в новый приватный репозиторий GitHub. Нужен classic token со scopes repo и workflow. Архив до 20 МБ. Токен не сохраняется приложением.", 12f, muted))
+            addView(text("ZIP загрузится в новый приватный репозиторий GitHub. Поддерживаются Gradle и Maven; Java выбирается по настройкам проекта и версии Minecraft. Нужен classic token со scopes repo и workflow. Архив до 20 МБ. Токен не сохраняется приложением.", 12f, muted))
         }
         val dialog = AlertDialog.Builder(this).setTitle("Сборка ZIP с телефона").setView(form)
             .setNegativeButton("Отмена", null).setPositiveButton("Загрузить и собрать", null).create()
@@ -272,24 +272,64 @@ jobs:
         run: |
           mkdir -p project output
           unzip -q mod-source.zip -d project
+      - name: Locate project and detect Java
+        id: project
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT=""
+          WRAPPER="$(find project -type f -name gradlew -print -quit)"
+          SETTINGS="$(find project -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+          POM="$(find project -type f -name pom.xml -print -quit)"
+          BUILD="$(find project -type f \\( -name build.gradle -o -name build.gradle.kts \\) -print -quit)"
+          if [ -n "$WRAPPER" ]; then ROOT="$(dirname "$WRAPPER")"
+          elif [ -n "$SETTINGS" ]; then ROOT="$(dirname "$SETTINGS")"
+          elif [ -n "$BUILD" ]; then ROOT="$(dirname "$BUILD")"
+          elif [ -n "$POM" ]; then ROOT="$(dirname "$POM")"
+          else echo "Не найден Gradle или Maven проект"; exit 1
+          fi
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          JAVA_VERSION=17
+          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \\( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \\) -print)"
+          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\\.of\\(25\\)|jvmToolchain\\(25\\)|<maven\\.compiler\\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
+          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\\.of\\(21\\)|jvmToolchain\\(21\\)|<maven\\.compiler\\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
+          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\\.of\\(17\\)|jvmToolchain\\(17\\)|<maven\\.compiler\\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          else
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\\.[0-9]+(\\.[0-9]+)?).*/\\1/' || true)"
+            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "$MC_VERSION" =~ ^1\\.(20\\.[5-9]|2[1-9]\\.) ]]; then JAVA_VERSION=21
+            fi
+          fi
+          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Project root: $ROOT; Java: $JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "25"
+          java-version: ${{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
-      - name: Build Gradle mod
+      - name: Build Gradle or Maven project
+        shell: bash
         run: |
-          if [ -n "$(find project -name gradlew -type f -print -quit)" ]; then
-            (cd "$(dirname "$(find project -name gradlew -type f -print -quit)")" && chmod +x ./gradlew && ./gradlew --no-daemon __GRADLE_TASK__)
+          set -euo pipefail
+          cd "${{ steps.project.outputs.root }}"
+          if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
+            if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
+            else mvn -B -DskipTests __GRADLE_TASK__
+            fi
+          elif [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon __GRADLE_TASK__
           else
-            gradle -p "$(dirname "$(find project -type f -name build.gradle* -print -quit)")" --no-daemon __GRADLE_TASK__
+            gradle --no-daemon __GRADLE_TASK__
           fi
-      - name: Collect mod JARs
+      - name: Collect production JARs
+        shell: bash
         run: |
-          find project -type f -path "*/build/libs/*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" -exec cp {} output/ +
-          if [ -z "$(find output -name "*.jar" -print -quit)" ]; then find project -type f -path "*/target/*.jar" ! -name "*-sources.jar" -exec cp {} output/ +; fi
+          set -euo pipefail
+          find project -type f -path "*/build/libs/*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" ! -name "*-javadoc.jar" -exec cp {} output/ \\;
+          find project -type f -path "*/target/*.jar" ! -name "*-sources.jar" ! -name "*-javadoc.jar" -exec cp {} output/ \\;
           test -n "$(find output -name "*.jar" -print -quit)"
       - uses: actions/upload-artifact@v4
         with:
