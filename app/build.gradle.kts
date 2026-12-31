@@ -2,8 +2,24 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val compileAndroidCompilerApiShim by tasks.registering(org.gradle.api.tasks.compile.JavaCompile::class) {
+    source(file("src/shims/java/javax/lang/model/SourceVersion.java"))
+    destinationDirectory.set(layout.buildDirectory.dir("generated/compiler-api-shim/classes"))
+    options.release.set(8)
+    options.encoding = "UTF-8"
+}
+
+val androidCompilerApiShimJar by tasks.registering(org.gradle.jvm.tasks.Jar::class) {
+    dependsOn(compileAndroidCompilerApiShim)
+    archiveFileName.set("android-compiler-api-shim.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("generated/compiler-api-shim"))
+    from(compileAndroidCompilerApiShim.flatMap { it.destinationDirectory })
+}
+
 dependencies {
     implementation("org.eclipse.jdt:ecj:3.42.0")
+    implementation(files(androidCompilerApiShimJar.flatMap { it.archiveFile }))
 }
 
 android {
@@ -13,8 +29,8 @@ android {
         applicationId = "com.jarbuilder.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.6.0"
+        versionCode = 22
+        versionName = "0.6.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
