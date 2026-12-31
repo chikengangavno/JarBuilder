@@ -160,8 +160,8 @@ class MainActivity : Activity() {
             var source: File? = null
             try {
                 packageManager.getPackageInfo("com.termux", 0)
-                source = File(cacheDir, "fabric-26.1.2-source.zip")
-                val sourceZip = source
+                val sourceZip = File(cacheDir, "fabric-26.1.2-source.zip")
+                source = sourceZip
                 contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(sourceZip).use { output ->
                         val buffer = ByteArray(8192); var total = 0L
