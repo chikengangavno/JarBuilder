@@ -1,3 +1,9 @@
+import java.io.BufferedOutputStream
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -58,8 +64,8 @@ val generateJavaCompilerStubs by tasks.registering {
         }
         val target = outputJar.get().asFile
         target.parentFile.mkdirs()
-        java.util.zip.ZipFile(androidPlatformJar).use { source ->
-            java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(target))).use { output ->
+        ZipFile(androidPlatformJar).use { source ->
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(target))).use { output ->
                 val entries = source.entries()
                 var copied = 0
                 while (entries.hasMoreElements()) {
@@ -70,7 +76,7 @@ val generateJavaCompilerStubs by tasks.registering {
                         name.startsWith("org/xml/sax/") ||
                         name.startsWith("org/w3c/dom/")
                     if (!entry.isDirectory && isJavaApi && name.endsWith(".class")) {
-                        output.putNextEntry(java.util.zip.ZipEntry(name))
+                        output.putNextEntry(ZipEntry(name))
                         source.getInputStream(entry).use { it.copyTo(output) }
                         output.closeEntry()
                         copied++
