@@ -700,16 +700,41 @@ class MainActivity : Activity() {
                     }
                 }
             } ?: error("Не удалось прочитать выбранный ZIP.")
+            val verifiedEntries = verifyBackupArchive(target)
             val backups = backupDirectory().listFiles()?.filter { it.isFile && it.extension.equals("zip", true) }?.sortedByDescending { it.lastModified() }.orEmpty()
             backups.drop(10).forEach { it.delete() }
             saveBuildHistory("Резервная копия", sourceName, target.name)
-            log("РЕЗЕРВНАЯ КОПИЯ СОЗДАНА\n\nИсточник: $sourceName\nРазмер: ${readableSize(target.length())}\nХранение: внутренняя папка приложения\n\nСохранено копий: ${minOf(10, backups.size + 1)}")
+            log("РЕЗЕРВНАЯ КОПИЯ СОЗДАНА\n\nИсточник: $sourceName\nРазмер: ${readableSize(target.length())}\nХранение: внутренняя папка приложения\n\nПроверено файлов в архиве: ${verifiedEntries}\nСохранено копий: ${minOf(10, backups.size + 1)}")
             Toast.makeText(this, "Резервная копия сохранена", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             target.delete()
             log("ОШИБКА РЕЗЕРВНОГО КОПИРОВАНИЯ\n\n${e.message}")
         }
     }
+    private fun verifyBackupArchive(file: File): Int {
+        var entriesChecked = 0
+        var expandedBytes = 0L
+        ZipFile(file).use { zip ->
+            val entries = zip.entries()
+            val buffer = ByteArray(8192)
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory) continue
+                zip.getInputStream(entry).use { input ->
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        expandedBytes += count
+                        if (expandedBytes > 1024L * 1024L * 1024L) error("Распакованный размер архива превышает лимит проверки 1 ГБ.")
+                    }
+                }
+                entriesChecked++
+            }
+        }
+        if (entriesChecked == 0) error("В ZIP нет файлов.")
+        return entriesChecked
+    }
+
     private fun showProjectBackups() {
         val backups = backupDirectory().listFiles()?.filter { it.isFile && it.extension.equals("zip", true) }?.sortedByDescending { it.lastModified() }.orEmpty()
         if (backups.isEmpty()) {
