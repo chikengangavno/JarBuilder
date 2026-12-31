@@ -1,0 +1,98 @@
+name: Build Java Project to JAR
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Public GitHub repository (owner/name)
+        required: true
+        type: string
+      ref:
+        description: Branch, tag, or commit
+        required: false
+        default: main
+        type: string
+      task:
+        description: Gradle task (usually build)
+        required: false
+        default: build
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate inputs
+        shell: bash
+        env:
+          REPOSITORY: ${{ inputs.repository }}
+          REF_NAME: ${{ inputs.ref }}
+          TASK_NAME: ${{ inputs.task }}
+        run: |
+          [[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "Invalid owner/repository"; exit 1; }
+          [[ "$REF_NAME" =~ ^[A-Za-z0-9_./-]+$ ]] || { echo "Invalid ref"; exit 1; }
+          [[ "$TASK_NAME" =~ ^[A-Za-z0-9:_-]+$ ]] || { echo "Invalid Gradle task"; exit 1; }
+
+      - name: Checkout project
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          path: project
+
+      - name: Detect Java version
+        id: java
+        shell: bash
+        run: |
+          if grep -RqsE 'JavaLanguageVersion\.of\(25\)|VERSION_25|jvmToolchain\(25\)' project --include='*.gradle' --include='*.gradle.kts'; then
+            echo "version=25" >> "$GITHUB_OUTPUT"
+          elif grep -RqsE 'JavaLanguageVersion\.of\(21\)|VERSION_21|jvmToolchain\(21\)' project --include='*.gradle' --include='*.gradle.kts'; then
+            echo "version=21" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=17" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.java.outputs.version }}
+
+      - name: Build Gradle project
+        if: hashFiles('project/gradlew') != ''
+        working-directory: project
+        env:
+          TASK_NAME: ${{ inputs.task }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon "$TASK_NAME"
+
+      - name: Build Gradle project without wrapper
+        if: hashFiles('project/gradlew') == '' && (hashFiles('project/build.gradle') != '' || hashFiles('project/build.gradle.kts') != '')
+        working-directory: project
+        env:
+          TASK_NAME: ${{ inputs.task }}
+        run: |
+          gradle --no-daemon "$TASK_NAME"
+
+      - name: Build Maven project
+        if: hashFiles('project/pom.xml') != '' && hashFiles('project/build.gradle') == '' && hashFiles('project/build.gradle.kts') == ''
+        working-directory: project
+        run: mvn --batch-mode package
+
+      - name: Collect JAR files
+        shell: bash
+        run: |
+          mkdir -p output
+          find project -type f -path '*/build/libs/*.jar' -not -name '*-sources.jar' -not -name '*-javadoc.jar' -exec cp {} output/ \;
+          find project -type f -path '*/target/*.jar' -not -name '*-sources.jar' -not -name '*-javadoc.jar' -exec cp {} output/ \;
+          test -n "$(find output -maxdepth 1 -name '*.jar' -print -quit)" || { echo "No JAR produced"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JarBuilder-project-JAR
+          path: output/*.jar
+          if-no-files-found: error
+          retention-days: 7
