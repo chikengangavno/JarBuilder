@@ -1265,7 +1265,7 @@ jobs:
             }
             pendingJar = outputJar
             saveBuildHistory("Успешно", queryName(uri), "Офлайн упаковано: $classCount классов, $resourceCount ресурсов; metadata=$modMetadataFound")
-            log("ЛОКАЛЬНАЯ УПАКОВКА ГОТОВА\n\nКлассов: $classCount\nРесурсов: $resourceCount\nПроверенный распакованный объём: ${readableSize(expandedBytes)}\nJAR: ${outputJar.name}\n\nВыбери место сохранения.")
+            log("ОФЛАЙН JAR ГОТОВ\n\nКлассов: $classCount\nРесурсов: $resourceCount\nМетаданные мода: ${if (modMetadataFound) "найдены" else "не найдены"}\nРаспакованный объём: ${readableSize(expandedBytes)}\nJAR: ${outputJar.name}\n\nВажно: Gradle и Loom remap не запускались. Упакованы уже скомпилированные классы.\nВыбери место сохранения.")
             val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "application/java-archive"
