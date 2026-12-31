@@ -14,6 +14,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.EditText
+import android.text.InputType
+import android.app.AlertDialog
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipFile
@@ -112,7 +118,8 @@ class MainActivity : Activity() {
         tools.addView(toolRow("02", "Сравнение JAR", "Сравнить состав и содержимое двух архивов") { pick(3) })
         tools.addView(toolRow("03", "Выбрать второй JAR", "Для сравнения с первым архивом") { pick(4) })
         tools.addView(toolRow("04", "Проверка безопасности JAR", "Подозрительные пути, файлы и структура") { pick(5) })
-        tools.addView(toolRow("05", "История сборок", "Будет добавлена позже", false) { Toast.makeText(this@MainActivity, "История сборок ещё разрабатывается", Toast.LENGTH_SHORT).show() })
+        tools.addView(toolRow("05", "Облачная сборка GitHub", "Собрать публичный Gradle / Maven проект в JAR") { cloudBuildDialog() })
+        tools.addView(toolRow("06", "История сборок", "Будет добавлена позже", false) { Toast.makeText(this@MainActivity, "История сборок ещё разрабатывается", Toast.LENGTH_SHORT).show() })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -127,6 +134,88 @@ class MainActivity : Activity() {
             setPadding(0, dp(24), 0, dp(4))
         })
         setContentView(scroll)
+    }
+
+    private fun cloudBuildDialog() {
+        val repoInput = EditText(this).apply {
+            hint = "owner/repository"
+            setSingleLine(true)
+        }
+        val refInput = EditText(this).apply {
+            hint = "Ветка (main)"
+            setText("main")
+            setSingleLine(true)
+        }
+        val tokenInput = EditText(this).apply {
+            hint = "GitHub token (Actions: write)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(repoInput)
+            addView(refInput)
+            addView(tokenInput)
+            addView(text("Токен используется только для запуска сборки и не сохраняется приложением. Нужен доступ Actions: write к репозиторию JarBuilder.", 12f, muted))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Облачная сборка")
+            .setMessage("Укажи публичный GitHub-проект, который нужно собрать.")
+            .setView(form)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Запустить", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val repository = repoInput.text.toString().trim()
+                        val ref = refInput.text.toString().trim().ifBlank { "main" }
+                        val token = tokenInput.text.toString().trim()
+                        if (!repository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) ||
+                            !ref.matches(Regex("[A-Za-z0-9_./-]+")) || token.isBlank()) {
+                            Toast.makeText(this, "Проверь репозиторий, ветку и токен", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        dialog.dismiss()
+                        launchCloudBuild(repository, ref, token)
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun launchCloudBuild(repository: String, ref: String, token: String) {
+        log("Отправка задачи в GitHub Actions…")
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val url = URL("https://api.github.com/repos/chikengangavno/JarBuilder/actions/workflows/build-java-project.yml/dispatches")
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val body = JSONObject().put("ref", "main").put("inputs",
+                    JSONObject().put("repository", repository).put("ref", ref).put("task", "build")).toString()
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val response = if (code in 200..299) "Задача принята GitHub Actions.\nПроект: $repository\nВетка: $ref\n\nОткрой Actions в репозитории JarBuilder, чтобы следить за сборкой." else {
+                    val stream = connection.errorStream
+                    val detail = stream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
+                    "GitHub отклонил запуск (HTTP $code):\n$detail"
+                }
+                runOnUiThread { log(response) }
+            } catch (e: Exception) {
+                runOnUiThread { log("Не удалось запустить облачную сборку: ${e.message}") }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
     }
 
     private fun primaryButton(label: String, action: () -> Unit) = TextView(this).apply {
