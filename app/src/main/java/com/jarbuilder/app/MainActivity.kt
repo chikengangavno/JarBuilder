@@ -244,13 +244,13 @@ class MainActivity : Activity() {
                 }
                 val finalRun = completed ?: error("Сборка ещё выполняется. Репозиторий: $fullName")
                 if (finalRun.optString("conclusion") != "success") {
-                    val details = runCatching { fetchBuildLog("chikengangavno/JarBuilder", foundRunId, token) }.getOrDefault("")
+                    val details = runCatching { fetchBuildLog(fullName, runId, token) }.getOrDefault("")
                     error("Сборка завершилась со статусом: ${finalRun.optString("conclusion")}." +
                         if (details.isNotBlank()) "\n\nЛОГ СБОРКИ:\n$details" else
-                            "\nПодробный лог не прикреплён. Открой GitHub Actions, запуск #$foundRunId.")
+                            "\nПодробный лог не прикреплён. Открой GitHub Actions, запуск #$runId.")
                 }
 
-                val artifacts = githubGetJson("https://api.github.com/repos/chikengangavno/JarBuilder/actions/runs/$foundRunId/artifacts", token)
+                val artifacts = githubGetJson("https://api.github.com/repos/$fullName/actions/runs/$runId/artifacts", token)
                     .optJSONArray("artifacts") ?: error("GitHub не вернул список артефактов.")
                 var artifactUrl: String? = null
                 for (i in 0 until artifacts.length()) {
@@ -264,7 +264,7 @@ class MainActivity : Activity() {
                 val artifactZip = downloadArtifactZip(downloadUrl, token)
                 val jarFile = extractFirstJar(artifactZip)
                 pendingJar = jarFile
-                saveBuildHistory("Успешно", if (archiveUrl.isNotBlank()) archiveUrl else repository, jarFile.name)
+                saveBuildHistory("Успешно", fullName, jarFile.name)
                 runOnUiThread {
                     log("ГОТОВО! Сборка успешна. Получен файл ${jarFile.name}. Выбери место сохранения.")
                     val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -276,7 +276,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 val failure = e.message?.take(500) ?: e.javaClass.simpleName
-                saveBuildHistory("Ошибка", if (archiveUrl.isNotBlank()) archiveUrl else repository, failure)
+                saveBuildHistory("Ошибка", queryName(uri), failure)
                 runOnUiThread { log(buildErrorReport("ОБЛАЧНАЯ СБОРКА", failure)) }
             }
         }.start()
