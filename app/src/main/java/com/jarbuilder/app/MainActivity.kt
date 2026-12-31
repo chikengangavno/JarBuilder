@@ -882,11 +882,21 @@ class MainActivity : Activity() {
             args.addAll(sourceFiles.map { it.absolutePath })
 
             log("КОМПИЛЯЦИЯ JAVA\n\nИсходников: $sourceCount\nJAR-зависимостей: $dependencyCount\n\nЗапускаю Eclipse Java Compiler…")
-            val compiler = Class.forName("org.eclipse.jdt.internal.compiler.batch.Main")
-            val compileMethod = compiler.getMethod("compile", Array<String>::class.java)
-            val compiled = compileMethod.invoke(null, args.toTypedArray() as Any) as? Boolean
+            val diagnostics = java.io.StringWriter()
+            val writer = java.io.PrintWriter(diagnostics)
+            val compiler = Class.forName("org.eclipse.jdt.core.compiler.batch.BatchCompiler")
+            val progressType = Class.forName("org.eclipse.jdt.core.compiler.CompilationProgress")
+            val compileMethod = compiler.getMethod(
+                "compile",
+                Array<String>::class.java,
+                java.io.PrintWriter::class.java,
+                java.io.PrintWriter::class.java,
+                progressType
+            )
+            val compiled = compileMethod.invoke(null, args.toTypedArray(), writer, writer, null) as? Boolean
                 ?: error("Компилятор не вернул результат.")
-            if (!compiled) error("Компиляция завершилась с ошибками. Проверь исходники и добавленные JAR-зависимости.")
+            writer.flush()
+            if (!compiled) error("Компиляция завершилась с ошибками:\n${diagnostics.toString().take(3000)}")
 
             val manifest = Manifest().apply {
                 mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
