@@ -129,7 +129,7 @@ class MainActivity : Activity() {
         tools.addView(toolRow("02", "Сравнение JAR", "Сравнить состав и содержимое двух архивов") { pick(3) })
         tools.addView(toolRow("03", "Выбрать второй JAR", "Для сравнения с первым архивом") { pick(4) })
         tools.addView(toolRow("04", "Проверка безопасности JAR", "Подозрительные пути, файлы и структура") { pick(5) })
-        tools.addView(toolRow("05", "Облачная сборка GitHub", "Собрать публичный Gradle / Maven проект в JAR") { cloudBuildDialog() })
+        tools.addView(toolRow("05", "Сборка Minecraft-мода", "Fabric Loom / Forge / NeoForge через Gradle") { cloudBuildDialog() })
         tools.addView(toolRow("06", "История сборок", "Последние успешные и неудачные сборки") { showBuildHistory() })
         tools.addView(toolRow("07", "Локальная упаковка JAR", "Собрать JAR из готовых .class и ресурсов в ZIP") { pick(7) })
         tools.addView(toolRow("08", "Резервные копии проектов", "Сохранить ZIP проекта и восстановить его позже") { backupDialog() })
@@ -143,7 +143,7 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
         }
         root.addView(logView)
-        root.addView(text("JARBUILDER  •  VERSION 0.3.4  •  ANDROID 10+", 10f, muted, true).apply {
+        root.addView(text("JARBUILDER  •  VERSION 0.3.5  •  ANDROID 10+", 10f, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(4))
         })
@@ -164,6 +164,11 @@ class MainActivity : Activity() {
             setText("main")
             setSingleLine(true)
         }
+        val taskInput = EditText(this).apply {
+            hint = "Gradle task (build)"
+            setText("build")
+            setSingleLine(true)
+        }
         val tokenInput = EditText(this).apply {
             hint = "GitHub token (Actions: read/write)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -175,7 +180,9 @@ class MainActivity : Activity() {
             addView(repoInput)
             addView(archiveInput)
             addView(refInput)
+            addView(taskInput)
             addView(tokenInput)
+            addView(text("Для Minecraft-модов укажи Gradle-проект с gradlew и build.gradle. Обычно задача: build. Fabric Loom создаёт production JAR через remapJar внутри build. Для приватного исходного репозитория пока не поддерживается.", 12f, muted))
             addView(text("Токен используется только для запуска сборки и не сохраняется приложением. Нужны разрешения Actions: read и write для репозитория JarBuilder.", 12f, muted))
         }
         AlertDialog.Builder(this)
@@ -190,24 +197,26 @@ class MainActivity : Activity() {
                         val repository = repoInput.text.toString().trim()
                         val archiveUrl = archiveInput.text.toString().trim()
                         val ref = refInput.text.toString().trim().ifBlank { "main" }
+                        val task = taskInput.text.toString().trim().ifBlank { "build" }
                         val token = tokenInput.text.toString().trim()
                         val validRepository = repository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))
                         val validArchive = archiveUrl.matches(Regex("https://(github\\.com|codeload\\.github\\.com)/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/archive/.+"))
                         if ((!validRepository && !validArchive) ||
                             (validRepository && validArchive) ||
-                            !ref.matches(Regex("[A-Za-z0-9_./-]+")) || token.isBlank()) {
+                            !ref.matches(Regex("[A-Za-z0-9_./-]+")) ||
+                            !task.matches(Regex("[A-Za-z0-9:_-]+")) || token.isBlank()) {
                             Toast.makeText(this, "Укажи репозиторий ИЛИ ZIP-ссылку и проверь токен", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
                         dialog.dismiss()
-                        launchCloudBuild(repository, ref, token, archiveUrl)
+                        launchCloudBuild(repository, ref, token, archiveUrl, task)
                     }
                 }
                 dialog.show()
             }
     }
 
-    private fun launchCloudBuild(repository: String, ref: String, token: String, archiveUrl: String) {
+    private fun launchCloudBuild(repository: String, ref: String, token: String, archiveUrl: String, task: String) {
         val startedAt = System.currentTimeMillis()
         log("Запускаю сборку $repository@$ref…")
         Thread {
@@ -224,7 +233,7 @@ class MainActivity : Activity() {
                     setRequestProperty("Content-Type", "application/json")
                 }
                 val body = JSONObject().put("ref", "main").put("inputs",
-                    JSONObject().put("repository", repository).put("archive_url", archiveUrl).put("ref", ref).put("task", "build")).toString()
+                    JSONObject().put("repository", repository).put("archive_url", archiveUrl).put("ref", ref).put("task", task)).toString()
                 dispatch.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val dispatchCode = dispatch.responseCode
                 if (dispatchCode !in 200..299) {
