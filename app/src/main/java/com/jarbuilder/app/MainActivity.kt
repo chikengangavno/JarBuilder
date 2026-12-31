@@ -832,7 +832,7 @@ class MainActivity : Activity() {
                     if (!isJava && !isLibrary && resourcePrefix.isBlank()) continue
 
                     val destination = when {
-                        isJava -> File(sourcesDir, "src${sourceCount}_${name.substringAfterLast('/')}")
+                        isJava -> File(sourcesDir, "src$sourceCount/${name.substringAfterLast('/')}")
                         isLibrary -> File(librariesDir, "dep${dependencyCount}_${name.substringAfterLast('/')}")
                         else -> File(resourcesDir, resourcePrefix)
                     }
