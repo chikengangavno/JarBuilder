@@ -197,13 +197,14 @@ class MainActivity : Activity() {
                 val created = githubRequestJson("https://api.github.com/user/repos", token, "POST",
                     JSONObject().put("name", repoName).put("private", true).put("auto_init", true))
                 val fullName = created.optString("full_name").ifBlank { error("GitHub не вернул имя репозитория") }
+                val defaultBranch = created.optString("default_branch").ifBlank { "main" }
                 val archive64 = android.util.Base64.encodeToString(zip.readBytes(), android.util.Base64.NO_WRAP)
-                putGitHubContent(fullName, "mod-source.zip", archive64, token, "Upload private mod ZIP")
+                putGitHubContent(fullName, "mod-source.zip", archive64, token, "Upload private mod ZIP", defaultBranch)
                 val workflow64 = android.util.Base64.encodeToString(privateModWorkflow.replace("__GRADLE_TASK__", task).toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-                putGitHubContent(fullName, ".github/workflows/build-mod.yml", workflow64, token, "Add mod build workflow")
+                putGitHubContent(fullName, ".github/workflows/build-mod.yml", workflow64, token, "Add mod build workflow", defaultBranch)
                 runOnUiThread { log("Исходники загружены в private/$fullName. Запускаю Gradle…") }
                 githubRequestJson("https://api.github.com/repos/$fullName/actions/workflows/build-mod.yml/dispatches", token, "POST",
-                    JSONObject().put("ref", "main").put("inputs", JSONObject().put("task", task)), true)
+                    JSONObject().put("ref", defaultBranch).put("inputs", JSONObject().put("task", task)), true)
                 var runId = 0L
                 for (i in 0 until 40) {
                     Thread.sleep(3000)
@@ -256,8 +257,8 @@ class MainActivity : Activity() {
         } finally { c.disconnect() }
     }
 
-    private fun putGitHubContent(repository: String, path: String, base64: String, token: String, message: String) {
-        val body = JSONObject().put("message", message).put("content", base64).put("branch", "main")
+    private fun putGitHubContent(repository: String, path: String, base64: String, token: String, message: String, branch: String) {
+        val body = JSONObject().put("message", message).put("content", base64).put("branch", branch)
         githubRequestJson("https://api.github.com/repos/$repository/contents/$path", token, "PUT", body)
     }
 
@@ -274,12 +275,13 @@ jobs:
         run: |
           mkdir -p project unpacked output
           unzip -q mod-source.zip -d unpacked
-          root="$(find unpacked -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-          if [ -n "$root" ]; then cp -a "$root/." project/; else cp -a unpacked/. project/; fi
+          root="$(find unpacked -mindepth 1 -maxdepth 1 | head -n 1)"
+          count="$(find unpacked -mindepth 1 -maxdepth 1 | wc -l)"
+          if [ "$count" -eq 1 ] && [ -d "$root" ]; then cp -a "$root/." project/; else cp -a unpacked/. project/; fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - name: Build Gradle wrapper
         if: hashFiles("project/gradlew") != ""
         working-directory: project
