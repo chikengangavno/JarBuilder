@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.ListView
+import android.widget.ArrayAdapter
 import android.widget.Toast
 import android.widget.EditText
 import android.text.InputType
@@ -457,15 +459,7 @@ class MainActivity : Activity() {
             }
             if (entries.isEmpty()) error("В архиве нет файлов")
             log("JAR открыт: ${queryName(uri)}\nФайлов: ${entries.size}\nНажми на элемент в списке, чтобы посмотреть содержимое.")
-            val labels = entries.map { name ->
-                val size = runCatching { ZipFile(temp).use { it.getEntry(name)?.size ?: -1L } }.getOrDefault(-1L)
-                "${if (name.endsWith(".class")) "☕" else if (name.startsWith("META-INF/")) "ⓘ" else "▤"}  $name  ·  ${if (size >= 0) readableSize(size) else "?"}"
-            }.toTypedArray()
-            AlertDialog.Builder(this)
-                .setTitle("Содержимое JAR · ${entries.size}")
-                .setItems(labels) { _, which -> showJarEntry(temp, entries[which]) }
-                .setPositiveButton("Закрыть", null)
-                .show()
+            showJarBrowser(temp, entries)
         } catch (e: Exception) {
             temp.delete()
             log("Ошибка чтения архива: ${e.message}")
@@ -476,6 +470,48 @@ class MainActivity : Activity() {
         bytes < 1024 -> "$bytes Б"
         bytes < 1024 * 1024 -> "${bytes / 1024} КБ"
         else -> String.format(java.util.Locale.US, "%.2f МБ", bytes / (1024.0 * 1024.0))
+    }
+
+    private fun showJarBrowser(archive: File, entries: List<String>) {
+        val filtered = entries.toMutableList()
+        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, filtered)
+        val search = EditText(this).apply {
+            hint = "Поиск: .class, fabric.mod.json…"
+            singleLine = true
+            textSize = 14f
+            setTextColor(fg)
+            setHintTextColor(muted)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setBackgroundColor(panel2)
+        }
+        val list = ListView(this).apply {
+            this.adapter = adapter
+            dividerHeight = dp(1)
+            setOnItemClickListener { _, _, position, _ ->
+                showJarEntry(archive, adapter.getItem(position) ?: return@setOnItemClickListener)
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val q = s?.toString()?.trim().orEmpty()
+                adapter.clear()
+                adapter.addAll(entries.filter { it.contains(q, ignoreCase = true) })
+                adapter.notifyDataSetChanged()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(4))
+            addView(search, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(list, LinearLayout.LayoutParams(-1, dp(420)))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Содержимое JAR · ${entries.size}")
+            .setView(container)
+            .setPositiveButton("Закрыть", null)
+            .show()
     }
 
     private fun showJarEntry(archive: File, name: String) {
@@ -542,10 +578,7 @@ class MainActivity : Activity() {
                 }
                 list
             }
-            val labels = entries.map { it }.toTypedArray()
-            AlertDialog.Builder(this).setTitle("Содержимое JAR")
-                .setItems(labels) { _, which -> showJarEntry(archive, entries[which]) }
-                .setPositiveButton("Закрыть", null).show()
+            showJarBrowser(archive, entries)
         } catch (e: Exception) { log("Ошибка списка JAR: ${e.message}") }
     }
 
