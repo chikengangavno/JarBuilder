@@ -339,8 +339,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import pathlib, shutil
+          import pathlib, shutil, zipfile
           candidates = []
+          metadata_names = {"fabric.mod.json", "quilt.mod.json", "meta-inf/mods.toml",
+                            "meta-inf/neoforge.mods.toml", "meta-inf/mods.toml", "mcmod.info"}
           for p in pathlib.Path("project").rglob("*.jar"):
               s = p.as_posix().lower()
               if "/.gradle/" in s or "/.git/" in s:
@@ -351,12 +353,16 @@ jobs:
                   continue
               try:
                   size = p.stat().st_size
-              except OSError:
+                  with zipfile.ZipFile(p) as z:
+                      names = {n.lower() for n in z.namelist()}
+                  has_metadata = bool(metadata_names.intersection(names))
+                  has_classes = any(n.endswith(".class") for n in names)
+              except (OSError, zipfile.BadZipFile):
                   continue
-              if size:
+              if size and has_metadata and has_classes:
                   candidates.append(p)
           if not candidates:
-              raise SystemExit("No production JAR found in build/libs or target.")
+              raise SystemExit("No valid Minecraft mod JAR found. Expected a production JAR with .class files and fabric.mod.json, quilt.mod.json, META-INF/mods.toml, META-INF/neoforge.mods.toml or mcmod.info.")
           def rank(p):
               n = p.name.lower()
               priority = 0 if "remapped" in n else 1 if ("shadow" in n or "-all" in n) else 2
@@ -364,8 +370,8 @@ jobs:
           chosen = sorted(candidates, key=rank)[0]
           pathlib.Path("output").mkdir(exist_ok=True)
           shutil.copy2(chosen, "output/Minecraft-mod.jar")
-          print(f"Selected production JAR: {chosen} ({chosen.stat().st_size} bytes)")
-          print(f"Other production candidates: {len(candidates)-1}")
+          print(f"Validated mod JAR: {chosen} ({chosen.stat().st_size} bytes)")
+          print(f"Other valid mod JAR candidates: {len(candidates)-1}")
           PY
       - uses: actions/upload-artifact@v4
         with:
