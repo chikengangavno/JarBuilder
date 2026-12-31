@@ -130,14 +130,13 @@ jobs:
           mkdir -p project/build/libs
           jar --create --file project/build/libs/project.jar -C project/build/classes/java/main .
 
-      - name: Collect final mod JAR files
+      - name: Collect and validate production JAR files
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p output
-          # Prefer actual Gradle outputs, including Fabric Loom remapped production JARs.
           mapfile -d '' JARS < <(find project -type f -path '*/build/libs/*.jar' \
             ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-dev.jar' -print0)
-          # Fallback for Maven and projects with a non-standard output directory.
           if (( ${#JARS[@]} == 0 )); then
             mapfile -d '' JARS < <(find project -type f -name '*.jar' \
               ! -path '*/.gradle/*' ! -path '*/.git/*' \
@@ -148,13 +147,45 @@ jobs:
             echo 'For Fabric Loom check remapJar; for Forge/NeoForge check jar and build/libs.'
             exit 1
           fi
-          for file in "${JARS[@]}"; do
-            relative="${file#project/}"
-            safe_name="${relative//\//__}"
-            cp "$file" "output/$safe_name"
-            echo "Collected production JAR: $relative"
-          done
-          printf 'Total production JAR files: %s\n' "${#JARS[@]}"
+          python3 - "${JARS[@]}" <<'PY'
+          import pathlib, shutil, sys, zipfile
+          candidates = []
+          rejected = []
+          for raw in sys.argv[1:]:
+              path = pathlib.Path(raw)
+              try:
+                  if not path.is_file() or path.stat().st_size <= 22:
+                      raise ValueError("file is empty or too small to be a valid ZIP/JAR")
+                  with zipfile.ZipFile(path) as archive:
+                      bad = archive.testzip()
+                      if bad is not None:
+                          raise ValueError(f"corrupt ZIP entry: {bad}")
+                      files = [e for e in archive.infolist() if not e.is_dir()]
+                      classes = [e for e in files if e.filename.endswith(".class") and e.file_size > 0]
+                      if not files:
+                          raise ValueError("archive contains no files")
+                      if not classes:
+                          raise ValueError("archive contains no compiled .class files")
+                  name = path.name.lower()
+                  priority = 0 if "remapped" in name else 1 if ("shadow" in name or "-all" in name) else 2
+                  candidates.append((priority, -path.stat().st_size, path))
+                  print(f"VALID JAR: {path} ({path.stat().st_size} bytes; {len(classes)} class files)")
+              except Exception as exc:
+                  rejected.append((path, str(exc)))
+                  print(f"REJECTED JAR: {path}: {exc}")
+          if not candidates:
+              details = "; ".join(f"{p}: {reason}" for p, reason in rejected)
+              raise SystemExit("No valid production JAR found. " + details)
+          candidates.sort(key=lambda item: (item[0], item[1], str(item[2])))
+          for _, _, source in candidates:
+              relative = str(source).removeprefix("project/")
+              safe_name = relative.replace("/", "__")
+              destination = pathlib.Path("output") / safe_name
+              shutil.copy2(source, destination)
+              if destination.stat().st_size <= 22:
+                  raise SystemExit(f"Copied JAR unexpectedly became empty: {destination}")
+          print(f"Validated and collected {len(candidates)} production JAR file(s).")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: JarBuilder-project-JAR
