@@ -245,7 +245,7 @@ class MainActivity : Activity() {
                 val finalRun = completed ?: error("Сборка ещё выполняется. Репозиторий: $fullName")
                 if (finalRun.optString("conclusion") != "success") {
                     val details = runCatching { fetchBuildLog("chikengangavno/JarBuilder", foundRunId, token) }.getOrDefault("")
-                    error("Сборка завершилась со статусом: \${finalRun.optString("conclusion")}." +
+                    error("Сборка завершилась со статусом: ${finalRun.optString("conclusion")}." +
                         if (details.isNotBlank()) "\n\nЛОГ СБОРКИ:\n$details" else
                             "\nПодробный лог не прикреплён. Открой GitHub Actions, запуск #$foundRunId.")
                 }
@@ -1508,7 +1508,7 @@ class MainActivity : Activity() {
             else ->
                 "Автоматически менять исходники небезопасно. Проверь первую ошибку компилятора и указанную строку/файл. Для Gradle/Fabric попробуй облачную сборку."
         }
-        return "ДИАГНОСТИКА ОШИБКИ · $stage\n\nЧТО ИСПРАВИТЬ\n$advice\n\nПОЛНЫЙ ФРАГМЕНТ ЛОГА\n\${message.takeLast(9000)}"
+        return "ДИАГНОСТИКА ОШИБКИ · $stage\n\nЧТО ИСПРАВИТЬ\n$advice\n\nПОЛНЫЙ ФРАГМЕНТ ЛОГА\n" + message.takeLast(9000) + ""
     }
 
     private fun log(message: String) {
