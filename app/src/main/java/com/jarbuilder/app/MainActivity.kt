@@ -1104,6 +1104,10 @@ class MainActivity : Activity() {
     }
 
     private fun securityCheck(uri: Uri) {
+        Thread { securityCheckWorker(uri) }.start()
+    }
+
+    private fun securityCheckWorker(uri: Uri) {
         val temp = File(cacheDir, "security-${System.currentTimeMillis()}.jar")
         try {
             contentResolver.openInputStream(uri)?.use { input ->
@@ -1149,6 +1153,10 @@ class MainActivity : Activity() {
     }
 
     private fun compareArchives() {
+        Thread { compareArchivesWorker() }.start()
+    }
+
+    private fun compareArchivesWorker() {
         val a = compareA ?: return
         val b = compareB ?: return
         try {
