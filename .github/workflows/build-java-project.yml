@@ -73,10 +73,12 @@ jobs:
         id: java
         shell: bash
         run: |
-          if grep -RqsE 'JavaLanguageVersion\.of\(25\)|VERSION_25|jvmToolchain\(25\)' project --include='*.gradle' --include='*.gradle.kts'; then
+          if grep -RqsE 'JavaLanguageVersion\.of\(25\)|VERSION_25|jvmToolchain\(25\)|java_version[=: ]+25' project --include='*.gradle' --include='*.gradle.kts' --include='gradle.properties'; then
             echo "version=25" >> "$GITHUB_OUTPUT"
-          elif grep -RqsE 'JavaLanguageVersion\.of\(21\)|VERSION_21|jvmToolchain\(21\)' project --include='*.gradle' --include='*.gradle.kts'; then
+          elif grep -RqsE 'JavaLanguageVersion\.of\(21\)|VERSION_21|jvmToolchain\(21\)|java_version[=: ]+21' project --include='*.gradle' --include='*.gradle.kts' --include='gradle.properties'; then
             echo "version=21" >> "$GITHUB_OUTPUT"
+          elif grep -RqsE 'JavaLanguageVersion\.of\(8\)|VERSION_1_8|VERSION_8|jvmToolchain\(8\)|java_version[=: ]+8' project --include='*.gradle' --include='*.gradle.kts' --include='gradle.properties'; then
+            echo "version=8" >> "$GITHUB_OUTPUT"
           else
             echo "version=17" >> "$GITHUB_OUTPUT"
           fi
