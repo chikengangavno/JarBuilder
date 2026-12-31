@@ -23,6 +23,9 @@ import java.net.URL
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+import java.net.URLConnection
+import java.time.Instant
 import java.security.MessageDigest
 
 class MainActivity : Activity() {
@@ -32,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var logView: TextView
     private var compareA: File? = null
     private var compareB: File? = null
+    private var pendingJar: File? = null
 
     private val bg get() = if (dark) Color.rgb(15, 18, 24) else Color.rgb(245, 246, 248)
     private val panel get() = if (dark) Color.rgb(25, 30, 39) else Color.WHITE
@@ -147,7 +151,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
         }
         val tokenInput = EditText(this).apply {
-            hint = "GitHub token (Actions: write)"
+            hint = "GitHub token (Actions: read/write)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
@@ -157,7 +161,7 @@ class MainActivity : Activity() {
             addView(repoInput)
             addView(refInput)
             addView(tokenInput)
-            addView(text("Токен используется только для запуска сборки и не сохраняется приложением. Нужен доступ Actions: write к репозиторию JarBuilder.", 12f, muted))
+            addView(text("Токен используется только для запуска сборки и не сохраняется приложением. Нужны разрешения Actions: read и write для репозитория JarBuilder.", 12f, muted))
         }
         AlertDialog.Builder(this)
             .setTitle("Облачная сборка")
@@ -185,15 +189,15 @@ class MainActivity : Activity() {
     }
 
     private fun launchCloudBuild(repository: String, ref: String, token: String) {
-        log("Отправка задачи в GitHub Actions…")
+        val startedAt = System.currentTimeMillis()
+        log("Запускаю сборку $repository@$ref…")
         Thread {
-            var connection: HttpURLConnection? = null
             try {
-                val url = URL("https://api.github.com/repos/chikengangavno/JarBuilder/actions/workflows/build-java-project.yml/dispatches")
-                connection = (url.openConnection() as HttpURLConnection).apply {
+                val dispatchUrl = "https://api.github.com/repos/chikengangavno/JarBuilder/actions/workflows/build-java-project.yml/dispatches"
+                val dispatch = (URL(dispatchUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 15000
+                    connectTimeout = 20000
+                    readTimeout = 20000
                     doOutput = true
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("Authorization", "Bearer $token")
@@ -202,20 +206,150 @@ class MainActivity : Activity() {
                 }
                 val body = JSONObject().put("ref", "main").put("inputs",
                     JSONObject().put("repository", repository).put("ref", ref).put("task", "build")).toString()
-                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                val response = if (code in 200..299) "Задача принята GitHub Actions.\nПроект: $repository\nВетка: $ref\n\nОткрой Actions в репозитории JarBuilder, чтобы следить за сборкой." else {
-                    val stream = connection.errorStream
-                    val detail = stream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
-                    "GitHub отклонил запуск (HTTP $code):\n$detail"
+                dispatch.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val dispatchCode = dispatch.responseCode
+                if (dispatchCode !in 200..299) {
+                    val detail = dispatch.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $dispatchCode"
+                    dispatch.disconnect()
+                    error("GitHub не принял задачу (HTTP $dispatchCode): $detail")
                 }
-                runOnUiThread { log(response) }
+                dispatch.disconnect()
+                runOnUiThread { log("Задача отправлена. Ожидаю запуск GitHub Actions…") }
+
+                val workflowRunsUrl = "https://api.github.com/repos/chikengangavno/JarBuilder/actions/workflows/build-java-project.yml/runs?event=workflow_dispatch&per_page=10"
+                var runId: Long? = null
+                var runData: JSONObject? = null
+                for (attempt in 0 until 40) {
+                    Thread.sleep(3000)
+                    val runs = githubGetJson(workflowRunsUrl, token).optJSONArray("workflow_runs") ?: continue
+                    for (i in 0 until runs.length()) {
+                        val candidate = runs.optJSONObject(i) ?: continue
+                        val created = runCatching { Instant.parse(candidate.optString("created_at")).toEpochMilli() }.getOrDefault(0L)
+                        if (created >= startedAt - 15000L) {
+                            runId = candidate.optLong("id")
+                            runData = candidate
+                            break
+                        }
+                    }
+                    if (runId != null) break
+                }
+                val foundRunId = runId ?: error("Не удалось найти запущенную задачу. Проверь разрешение Actions: read.")
+                runOnUiThread { log("Сборка #$foundRunId выполняется…") }
+
+                var completed = false
+                for (attempt in 0 until 180) {
+                    val current = githubGetJson("https://api.github.com/repos/chikengangavno/JarBuilder/actions/runs/$foundRunId", token)
+                    val status = current.optString("status")
+                    if (status == "completed") {
+                        runData = current
+                        completed = true
+                        break
+                    }
+                    if (attempt % 5 == 0) runOnUiThread { log("Сборка #$foundRunId: $status…") }
+                    Thread.sleep(3000)
+                }
+                if (!completed) error("Сборка выполняется слишком долго. Её можно проверить в GitHub Actions, запуск #$foundRunId.")
+                val finalRun = runData ?: JSONObject()
+                if (finalRun.optString("conclusion") != "success") {
+                    error("Сборка завершилась со статусом: ${finalRun.optString("conclusion")}. Открой журнал GitHub Actions для подробностей.")
+                }
+
+                val artifacts = githubGetJson("https://api.github.com/repos/chikengangavno/JarBuilder/actions/runs/$foundRunId/artifacts", token)
+                    .optJSONArray("artifacts") ?: error("GitHub не вернул список артефактов.")
+                var artifactUrl: String? = null
+                for (i in 0 until artifacts.length()) {
+                    val item = artifacts.optJSONObject(i) ?: continue
+                    if (item.optString("name") == "JarBuilder-project-JAR" && !item.optBoolean("expired")) {
+                        artifactUrl = item.optString("archive_download_url")
+                        break
+                    }
+                }
+                val downloadUrl = artifactUrl ?: error("Сборка успешна, но JAR-артефакт не найден. Проверь, что проект создаёт JAR.")
+                val artifactZip = downloadArtifactZip(downloadUrl, token)
+                val jarFile = extractFirstJar(artifactZip)
+                pendingJar = jarFile
+                runOnUiThread {
+                    log("ГОТОВО! Сборка успешна. Получен файл ${jarFile.name}. Выбери место сохранения.")
+                    val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/java-archive"
+                        putExtra(Intent.EXTRA_TITLE, jarFile.name)
+                    }
+                    startActivityForResult(save, 6)
+                }
             } catch (e: Exception) {
-                runOnUiThread { log("Не удалось запустить облачную сборку: ${e.message}") }
-            } finally {
-                connection?.disconnect()
+                runOnUiThread { log("ОШИБКА ОБЛАЧНОЙ СБОРКИ\n\n${e.message}") }
             }
         }.start()
+    }
+
+    private fun githubGetJson(url: String, token: String): JSONObject {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 20000
+            readTimeout = 30000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        }
+        try {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val content = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) error("GitHub API HTTP $code: $content")
+            return JSONObject(content)
+        } finally { connection.disconnect() }
+    }
+
+    private fun downloadArtifactZip(url: String, token: String): File {
+        val first = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 20000
+            readTimeout = 60000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/vnd.github+json")
+        }
+        val location: String
+        try {
+            val code = first.responseCode
+            if (code in 200..299) {
+                val direct = File(cacheDir, "jarbuilder-artifact.zip")
+                first.inputStream.use { input -> FileOutputStream(direct).use { input.copyTo(it) } }
+                return direct
+            }
+            if (code !in 300..399) error("Не удалось скачать артефакт: HTTP $code")
+            location = first.getHeaderField("Location") ?: error("GitHub не вернул ссылку загрузки.")
+        } finally { first.disconnect() }
+        val redirected = (URL(location).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 60000
+        }
+        val target = File(cacheDir, "jarbuilder-artifact.zip")
+        try {
+            if (redirected.responseCode !in 200..299) error("Ошибка скачивания ZIP артефакта.")
+            redirected.inputStream.use { input -> FileOutputStream(target).use { input.copyTo(it) } }
+        } finally { redirected.disconnect() }
+        return target
+    }
+
+    private fun extractFirstJar(archive: File): File {
+        val output = File(cacheDir, "JarBuilder-result.jar")
+        var found = false
+        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val name = entry.name.substringAfterLast('/')
+                if (!entry.isDirectory && name.endsWith(".jar", ignoreCase = true) && name.isNotBlank()) {
+                    FileOutputStream(output).use { out -> zip.copyTo(out) }
+                    found = true
+                    break
+                }
+                zip.closeEntry()
+            }
+        }
+        if (!found) error("В артефакте нет файла JAR.")
+        ZipFile(output).use { it.entries() }
+        return output
     }
 
     private fun primaryButton(label: String, action: () -> Unit) = TextView(this).apply {
@@ -268,7 +402,7 @@ class MainActivity : Activity() {
                 render()
                 inspectProjectZip(uri)
             }
-            5 -> securityCheck(uri)
+            5 -> securityCheck(uri)\n            6 -> {\n                val source = pendingJar ?: return\n                contentResolver.openOutputStream(uri)?.use { output -> source.inputStream().use { it.copyTo(output) } }\n                log("JAR сохранён: ${queryName(uri)}")\n            }
             3, 4 -> {
                 val target = File(cacheDir, if (requestCode == 3) "compare-first.jar" else "compare-second.jar")
                 contentResolver.openInputStream(uri)?.use { input ->
