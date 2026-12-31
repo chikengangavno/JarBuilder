@@ -2,6 +2,10 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+dependencies {
+    implementation("org.eclipse.jdt:ecj:3.42.0")
+}
+
 android {
     namespace = "com.jarbuilder.app"
     compileSdk = 35
