@@ -482,7 +482,7 @@ class MainActivity : Activity() {
         try {
             val details = ZipFile(archive).use { zip ->
                 val entry = zip.getEntry(name) ?: error("Файл не найден")
-                val bytes = zip.getInputStream(entry).use { it.readNBytes(100 * 1024 + 1) }
+                val bytes = zip.getInputStream(entry).use { input ->\n                    val output = java.io.ByteArrayOutputStream()\n                    val buffer = ByteArray(8192)\n                    var remaining = 100 * 1024 + 1\n                    while (remaining > 0) {\n                        val count = input.read(buffer, 0, minOf(buffer.size, remaining))\n                        if (count < 0) break\n                        output.write(buffer, 0, count)\n                        remaining -= count\n                    }\n                    output.toByteArray()\n                }
                 val truncated = bytes.size > 100 * 1024
                 val data = if (truncated) bytes.copyOf(100 * 1024) else bytes
                 val isClass = name.endsWith(".class", true)
