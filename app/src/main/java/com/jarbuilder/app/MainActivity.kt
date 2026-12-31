@@ -17,12 +17,15 @@ import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipFile
+import java.security.MessageDigest
 
 class MainActivity : Activity() {
     private var dark = true
     private var selectedProject = "Проект не выбран"
     private lateinit var root: LinearLayout
     private lateinit var logView: TextView
+    private var compareA: File? = null
+    private var compareB: File? = null
 
     private val bg get() = if (dark) Color.rgb(15, 18, 24) else Color.rgb(245, 246, 248)
     private val panel get() = if (dark) Color.rgb(25, 30, 39) else Color.WHITE
@@ -106,8 +109,9 @@ class MainActivity : Activity() {
         root.addView(text("Инструменты", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
         val tools = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tools.addView(toolRow("01", "Просмотр JAR", "Классы, ресурсы и META-INF") { pick(1) })
-        tools.addView(toolRow("02", "Сравнение JAR", "Скоро будет доступно", false) { Toast.makeText(this@MainActivity, "Сравнение добавим в следующем обновлении", Toast.LENGTH_SHORT).show() })
-        tools.addView(toolRow("03", "История сборок", "Здесь появятся результаты проектов", false) { Toast.makeText(this@MainActivity, "История сборок ещё разрабатывается", Toast.LENGTH_SHORT).show() })
+        tools.addView(toolRow("02", "Сравнение JAR", "Сравнить состав и содержимое двух архивов") { pick(3) })
+        tools.addView(toolRow("03", "Выбрать второй JAR", "Для сравнения с первым архивом") { pick(4) })
+        tools.addView(toolRow("04", "История сборок", "Будет добавлена позже", false) { Toast.makeText(this@MainActivity, "История сборок ещё разрабатывается", Toast.LENGTH_SHORT).show() })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -202,6 +206,83 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             log("Ошибка чтения архива: ${e.message}")
         }
+    }
+
+
+    private fun inspectProjectZip(uri: Uri) {
+        val temp = File(cacheDir, "project-${System.currentTimeMillis()}.zip")
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(temp).use { output -> input.copyTo(output) }
+            } ?: error("Не удалось открыть ZIP")
+            val names = ZipFile(temp).use { zip ->
+                val e = zip.entries()
+                val list = mutableListOf<String>()
+                while (e.hasMoreElements() && list.size < 5000) list.add(e.nextElement().name)
+                list
+            }
+            val gradle = names.any { it.endsWith("build.gradle") || it.endsWith("build.gradle.kts") }
+            val settings = names.any { it.endsWith("settings.gradle") || it.endsWith("settings.gradle.kts") }
+            val maven = names.any { it.endsWith("pom.xml") }
+            val wrapper = names.any { it.endsWith("gradlew") || it.endsWith("gradlew.bat") }
+            val fabric = names.any { it.endsWith("fabric.mod.json") }
+            val kind = when {
+                gradle && fabric -> "Fabric / Gradle"
+                gradle -> "Gradle"
+                maven -> "Maven"
+                else -> "Тип проекта не распознан"
+            }
+            log("ПРОВЕРКА ПРОЕКТА\n\nФайл: $selectedProject\nТип: $kind\n\n" +
+                "build.gradle: ${if (gradle) "найден" else "нет"}\n" +
+                "settings.gradle: ${if (settings) "найден" else "нет"}\n" +
+                "Gradle Wrapper: ${if (wrapper) "найден" else "нет"}\n" +
+                "Fabric mod: ${if (fabric) "найден" else "нет"}\n" +
+                "pom.xml: ${if (maven) "найден" else "нет"}\n\n" +
+                "Файлов в архиве: ${names.size}\n\nСборка ещё не запускается: Gradle runtime для Android находится в разработке.")
+        } catch (e: Exception) {
+            log("Ошибка анализа ZIP: ${e.message}")
+        } finally { temp.delete() }
+    }
+
+    private fun compareArchives() {
+        val a = compareA ?: return
+        val b = compareB ?: return
+        try {
+            val left = archiveHashes(a)
+            val right = archiveHashes(b)
+            val added = right.keys - left.keys
+            val removed = left.keys - right.keys
+            val changed = left.keys.intersect(right.keys).filter { left[it] != right[it] }
+            val same = left.keys.intersect(right.keys).size - changed.size
+            log("СРАВНЕНИЕ JAR\n\nПервый: ${left.size} файлов\nВторой: ${right.size} файлов\n\n" +
+                "Добавлено: ${added.size}\nУдалено: ${removed.size}\nИзменено: ${changed.size}\nБез изменений: $same\n\n" +
+                (if (added.isNotEmpty()) "ДОБАВЛЕНО\n" + added.take(80).joinToString("\n") + "\n\n" else "") +
+                (if (removed.isNotEmpty()) "УДАЛЕНО\n" + removed.take(80).joinToString("\n") + "\n\n" else "") +
+                (if (changed.isNotEmpty()) "ИЗМЕНЕНО\n" + changed.take(80).joinToString("\n") else "Содержимое совпадающих файлов одинаково."))
+        } catch (e: Exception) { log("Не удалось сравнить JAR: ${e.message}") }
+    }
+
+    private fun archiveHashes(file: File): Map<String, String> {
+        val result = linkedMapOf<String, String>()
+        ZipFile(file).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (!entry.isDirectory) {
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    zip.getInputStream(entry).use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            digest.update(buffer, 0, count)
+                        }
+                    }
+                    result[entry.name] = digest.digest().joinToString("") { "%02x".format(it) }
+                }
+            }
+        }
+        return result
     }
 
     private fun log(message: String) {
