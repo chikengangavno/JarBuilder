@@ -17,7 +17,7 @@ on:
         default: main
         type: string
       task:
-        description: Gradle task (usually build)
+        description: Gradle task (build, remapJar, or another task)
         required: false
         default: build
         type: string
@@ -128,24 +128,31 @@ jobs:
           mkdir -p project/build/libs
           jar --create --file project/build/libs/project.jar -C project/build/classes/java/main .
 
-      - name: Collect JAR files
+      - name: Collect final mod JAR files
         shell: bash
         run: |
           mkdir -p output
-          mapfile -d '' JARS < <(find project -type f -name '*.jar' \\
-            -not -name '*-sources.jar' -not -name '*-javadoc.jar' -print0)
+          # Prefer actual Gradle outputs, including Fabric Loom remapped production JARs.
+          mapfile -d '' JARS < <(find project -type f -path '*/build/libs/*.jar' \
+            ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-dev.jar' -print0)
+          # Fallback for Maven and projects with a non-standard output directory.
           if (( ${#JARS[@]} == 0 )); then
-            echo "Build completed but no JAR was produced."
-            echo "Check that the Gradle/Maven project applies a Java or Fabric Loom plugin and has a jar task."
+            mapfile -d '' JARS < <(find project -type f -name '*.jar' \
+              ! -path '*/.gradle/*' ! -path '*/.git/*' \
+              ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-dev.jar' -print0)
+          fi
+          if (( ${#JARS[@]} == 0 )); then
+            echo 'Build completed but no production JAR was produced.'
+            echo 'For Fabric Loom check remapJar; for Forge/NeoForge check jar and build/libs.'
             exit 1
           fi
           for file in "${JARS[@]}"; do
             relative="${file#project/}"
-            safe_name="${relative//\\//__}"
+            safe_name="${relative//\//__}"
             cp "$file" "output/$safe_name"
-            echo "Collected: $relative"
+            echo "Collected production JAR: $relative"
           done
-          printf 'Total JAR files: %s\\n' "${#JARS[@]}"
+          printf 'Total production JAR files: %s\n' "${#JARS[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: JarBuilder-project-JAR
