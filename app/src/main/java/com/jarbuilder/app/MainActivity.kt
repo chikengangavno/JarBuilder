@@ -685,6 +685,10 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Резервные копии").setView(body).setNegativeButton("Закрыть", null).show()
     }
     private fun createProjectBackup(uri: Uri) {
+        Thread { createProjectBackupWorker(uri) }.start()
+    }
+
+    private fun createProjectBackupWorker(uri: Uri) {
         val sourceName = queryName(uri)
         val safeName = sourceName.substringBeforeLast('.', sourceName).replace(Regex("[^A-Za-z0-9А-Яа-я_-]"), "_").take(40).ifBlank { "project" }
         val target = File(backupDirectory(), "${safeName}-${System.currentTimeMillis()}.zip")
@@ -707,7 +711,7 @@ class MainActivity : Activity() {
             backups.drop(10).forEach { it.delete() }
             saveBuildHistory("Резервная копия", sourceName, target.name)
             log("РЕЗЕРВНАЯ КОПИЯ СОЗДАНА\n\nИсточник: $sourceName\nРазмер: ${readableSize(target.length())}\nХранение: внутренняя папка приложения\n\nПроверено файлов в архиве: ${verifiedEntries}\nСохранено копий: ${minOf(10, backups.size + 1)}")
-            Toast.makeText(this, "Резервная копия сохранена", Toast.LENGTH_SHORT).show()
+            runOnUiThread { Toast.makeText(this, "Резервная копия сохранена", Toast.LENGTH_SHORT).show() }
         } catch (e: Exception) {
             target.delete()
             log("ОШИБКА РЕЗЕРВНОГО КОПИРОВАНИЯ\n\n${e.message}")
@@ -964,6 +968,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildLocalJar(uri: Uri) {
+        Thread { buildLocalJarWorker(uri) }.start()
+    }
+
+    private fun buildLocalJarWorker(uri: Uri) {
         val sourceZip = File(cacheDir, "local-project-${System.currentTimeMillis()}.zip")
         val outputJar = File(cacheDir, "JarBuilder-local-${System.currentTimeMillis()}.jar")
         try {
@@ -1085,7 +1093,7 @@ class MainActivity : Activity() {
                 type = "application/java-archive"
                 putExtra(Intent.EXTRA_TITLE, outputJar.name)
             }
-            startActivityForResult(save, 6)
+            runOnUiThread { startActivityForResult(save, 6) }
         } catch (e: Exception) {
             val failure = e.message?.take(500) ?: e.javaClass.simpleName
             saveBuildHistory("Ошибка", queryName(uri), failure)
@@ -1182,6 +1190,10 @@ class MainActivity : Activity() {
     }
 
     private fun log(message: String) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            runOnUiThread { log(message) }
+            return
+        }
         if (::logView.isInitialized) logView.text = message
     }
 }
