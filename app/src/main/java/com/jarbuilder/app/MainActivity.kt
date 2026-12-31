@@ -360,14 +360,14 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import pathlib, shutil, zipfile
-          candidates = []
+          mod_candidates = []
+          java_candidates = []
           metadata_names = {"fabric.mod.json", "quilt.mod.json", "meta-inf/mods.toml",
-                            "meta-inf/neoforge.mods.toml", "meta-inf/mods.toml", "mcmod.info"}
+                            "meta-inf/neoforge.mods.toml", "mcmod.info"}
+          excluded = ("-sources.jar", "-javadoc.jar", "-dev.jar", "-original.jar")
           for p in pathlib.Path("project").rglob("*.jar"):
               s = p.as_posix().lower()
-              if "/.gradle/" in s or "/.git/" in s:
-                  continue
-              if p.name.lower().endswith(("-sources.jar", "-javadoc.jar", "-dev.jar", "-original.jar")):
+              if "/.gradle/" in s or "/.git/" in s or p.name.lower().endswith(excluded):
                   continue
               if "/build/libs/" not in s and "/target/" not in s:
                   continue
@@ -375,23 +375,36 @@ jobs:
                   size = p.stat().st_size
                   with zipfile.ZipFile(p) as z:
                       names = {n.lower() for n in z.namelist()}
-                  has_metadata = bool(metadata_names.intersection(names))
+                      bad = z.testzip()
+                  if not size or bad:
+                      continue
                   has_classes = any(n.endswith(".class") for n in names)
+                  if not has_classes:
+                      continue
+                  if metadata_names.intersection(names):
+                      mod_candidates.append(p)
+                  else:
+                      java_candidates.append(p)
               except (OSError, zipfile.BadZipFile):
                   continue
-              if size and has_metadata and has_classes:
-                  candidates.append(p)
-          if not candidates:
-              raise SystemExit("No valid Minecraft mod JAR found. Expected a production JAR with .class files and fabric.mod.json, quilt.mod.json, META-INF/mods.toml, META-INF/neoforge.mods.toml or mcmod.info.")
           def rank(p):
               n = p.name.lower()
               priority = 0 if "remapped" in n else 1 if ("shadow" in n or "-all" in n) else 2
               return (priority, -p.stat().st_size, p.as_posix())
-          chosen = sorted(candidates, key=rank)[0]
           pathlib.Path("output").mkdir(exist_ok=True)
+          if mod_candidates:
+              chosen = sorted(mod_candidates, key=rank)[0]
+              print("RESULT_TYPE=minecraft_mod")
+              print(f"Validated Minecraft mod JAR: {chosen} ({chosen.stat().st_size} bytes)")
+              print(f"Other valid mod JAR candidates: {len(mod_candidates)-1}")
+          elif java_candidates:
+              chosen = sorted(java_candidates, key=rank)[0]
+              print("RESULT_TYPE=plain_java_jar")
+              print("WARNING: This archive has compiled Java classes but no recognized Minecraft mod metadata. It is a Java JAR, not yet confirmed as an installable Minecraft mod.")
+              print(f"Collected Java JAR: {chosen} ({chosen.stat().st_size} bytes)")
+          else:
+              raise SystemExit("No production JAR with compiled .class files found in build/libs or target. The build task completed, but did not produce a usable JAR.")
           shutil.copy2(chosen, "output/Minecraft-mod.jar")
-          print(f"Validated mod JAR: {chosen} ({chosen.stat().st_size} bytes)")
-          print(f"Other valid mod JAR candidates: {len(candidates)-1}")
           PY
       - uses: actions/upload-artifact@v4
         with:
