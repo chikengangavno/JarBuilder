@@ -4,8 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       repository:
-        description: Public GitHub repository (owner/name)
-        required: true
+        description: Public GitHub repository (owner/name), or leave blank for ZIP URL
+        required: false
+        type: string
+      archive_url:
+        description: Public HTTPS GitHub ZIP archive URL
+        required: false
         type: string
       ref:
         description: Branch, tag, or commit
@@ -31,17 +35,39 @@ jobs:
           REPOSITORY: ${{ inputs.repository }}
           REF_NAME: ${{ inputs.ref }}
           TASK_NAME: ${{ inputs.task }}
+          ARCHIVE_URL: ${{ inputs.archive_url }}
         run: |
-          [[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "Invalid owner/repository"; exit 1; }
-          [[ "$REF_NAME" =~ ^[A-Za-z0-9_./-]+$ ]] || { echo "Invalid ref"; exit 1; }
+          if [[ -n "$ARCHIVE_URL" ]]; then
+            [[ "$ARCHIVE_URL" =~ ^https://(github\.com|codeload\.github\.com)/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/archive/ ]] || { echo "Only public GitHub ZIP archive URLs are allowed"; exit 1; }
+          else
+            [[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "Invalid owner/repository"; exit 1; }
+            [[ "$REF_NAME" =~ ^[A-Za-z0-9_./-]+$ ]] || { echo "Invalid ref"; exit 1; }
+          fi
           [[ "$TASK_NAME" =~ ^[A-Za-z0-9:_-]+$ ]] || { echo "Invalid Gradle task"; exit 1; }
 
-      - name: Checkout project
+      - name: Checkout public repository
+        if: inputs.archive_url == ''
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
           path: project
+
+      - name: Download and unpack public GitHub ZIP
+        if: inputs.archive_url != ''
+        env:
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+        shell: bash
+        run: |
+          mkdir -p project unpacked
+          curl --fail --location --retry 2 "$ARCHIVE_URL" -o /tmp/project.zip
+          unzip -q /tmp/project.zip -d unpacked
+          ROOT="$(find unpacked -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          if [[ -n "$ROOT" ]]; then
+            cp -a "$ROOT/." project/
+          else
+            cp -a unpacked/. project/
+          fi
 
       - name: Detect Java version
         id: java
