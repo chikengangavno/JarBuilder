@@ -1326,16 +1326,24 @@ jobs:
                 resourceCount++
             }
             if (sourceFiles.isEmpty()) error("В ZIP не найдены исходники .java. Выбери архив с Java-кодом.")
-            val bootCandidates = listOf(
-                System.getProperty("java.boot.class.path").orEmpty(),
-                "/system/framework/core-oj.jar:/system/framework/core-libart.jar",
-                "/apex/com.android.art/javalib/core-oj.jar:/apex/com.android.art/javalib/core-libart.jar"
-            ).firstOrNull { candidate ->
-                candidate.isNotBlank() && candidate.split(File.pathSeparator).any { File(it).exists() }
-            } ?: error("Не удалось найти системные Java-классы Android. Локальная компиляция на этой версии Android пока недоступна.")
-
-            val bootClasspath = bootCandidates.split(File.pathSeparator).filter { File(it).exists() }.joinToString(File.pathSeparator)
-            if (bootClasspath.isBlank()) error("Системная Java-библиотека Android не найдена.")
+            // ART boot jars contain DEX bytecode, not JVM .class files. Use the
+            // compile-time Java API stubs extracted from the Android SDK at APK build time.
+            val javaCoreStubs = File(cacheDir, "java-core-stubs.jar")
+            if (!javaCoreStubs.exists() || javaCoreStubs.length() == 0L) {
+                assets.open("java-core-stubs.jar").use { input ->
+                    FileOutputStream(javaCoreStubs).use { output -> input.copyTo(output) }
+                }
+            }
+            if (!javaCoreStubs.exists() || javaCoreStubs.length() == 0L) {
+                error("Не найдена встроенная библиотека Java-классов для компилятора.")
+            }
+            ZipFile(javaCoreStubs).use { stubs ->
+                if (stubs.getEntry("java/lang/Object.class") == null ||
+                    stubs.getEntry("java/lang/String.class") == null) {
+                    error("Встроенная библиотека Java-классов повреждена или неполная.")
+                }
+            }
+            val bootClasspath = javaCoreStubs.absolutePath
             val classpath = (listOf(bootClasspath) + dependencies.map { it.absolutePath })
                 .distinct()
                 .joinToString(File.pathSeparator)
