@@ -162,7 +162,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(taskInput); addView(tokenInput)
-            addView(text("ZIP загрузится в новый приватный репозиторий GitHub. Нужен classic token со scopes repo и workflow. Архив до 50 МБ. Токен не сохраняется приложением.", 12f, muted))
+            addView(text("ZIP загрузится в новый приватный репозиторий GitHub. Нужен classic token со scopes repo и workflow. Архив до 20 МБ. Токен не сохраняется приложением.", 12f, muted))
         }
         val dialog = AlertDialog.Builder(this).setTitle("Сборка ZIP с телефона").setView(form)
             .setNegativeButton("Отмена", null).setPositiveButton("Загрузить и собрать", null).create()
@@ -186,7 +186,7 @@ class MainActivity : Activity() {
                 contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(zip).use { out ->
                     val buffer = ByteArray(8192); var total = 0L
                     while (true) { val n = input.read(buffer); if (n < 0) break; total += n
-                        if (total > 50L * 1024L * 1024L) error("ZIP превышает лимит 50 МБ")
+                        if (total > 20L * 1024L * 1024L) error("ZIP превышает лимит 20 МБ")
                         out.write(buffer, 0, n)
                     }
                 } } ?: error("Не удалось прочитать ZIP")
@@ -284,12 +284,12 @@ jobs:
           if [ -n "$(find project -name gradlew -type f -print -quit)" ]; then
             (cd "$(dirname "$(find project -name gradlew -type f -print -quit)")" && chmod +x ./gradlew && ./gradlew --no-daemon __GRADLE_TASK__)
           else
-            gradle -p "$(dirname "$(find project \\( -name build.gradle -o -name build.gradle.kts \\) -type f -print -quit)")" --no-daemon __GRADLE_TASK__
+            gradle -p "$(dirname "$(find project -type f -name build.gradle* -print -quit)")" --no-daemon __GRADLE_TASK__
           fi
       - name: Collect mod JARs
         run: |
-          find project -type f -path "*/build/libs/*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" -exec cp {} output/ \\;
-          if [ -z "$(find output -name "*.jar" -print -quit)" ]; then find project -type f -path "*/target/*.jar" ! -name "*-sources.jar" -exec cp {} output/ \\;; fi
+          find project -type f -path "*/build/libs/*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" -exec cp {} output/ +
+          if [ -z "$(find output -name "*.jar" -print -quit)" ]; then find project -type f -path "*/target/*.jar" ! -name "*-sources.jar" -exec cp {} output/ +; fi
           test -n "$(find output -name "*.jar" -print -quit)"
       - uses: actions/upload-artifact@v4
         with:
