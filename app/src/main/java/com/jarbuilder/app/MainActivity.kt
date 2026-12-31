@@ -26,6 +26,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
+import java.util.jar.Attributes
+import java.util.jar.JarEntry
+import java.util.jar.JarOutputStream
+import java.util.jar.Manifest
 import java.net.URLConnection
 import java.time.Instant
 import java.security.MessageDigest
@@ -126,6 +130,7 @@ class MainActivity : Activity() {
         tools.addView(toolRow("04", "Проверка безопасности JAR", "Подозрительные пути, файлы и структура") { pick(5) })
         tools.addView(toolRow("05", "Облачная сборка GitHub", "Собрать публичный Gradle / Maven проект в JAR") { cloudBuildDialog() })
         tools.addView(toolRow("06", "История сборок", "Последние успешные и неудачные сборки") { showBuildHistory() })
+        tools.addView(toolRow("07", "Локальная упаковка JAR", "Собрать JAR из готовых .class и ресурсов в ZIP") { pick(7) })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -448,6 +453,7 @@ class MainActivity : Activity() {
                 inspectProjectZip(uri)
             }
             5 -> securityCheck(uri)
+            7 -> buildLocalJar(uri)
             6 -> {
                 val source = pendingJar ?: return
                 try {
@@ -651,6 +657,112 @@ class MainActivity : Activity() {
         } finally { temp.delete() }
     }
 
+
+    private fun buildLocalJar(uri: Uri) {
+        val sourceZip = File(cacheDir, "local-project-${System.currentTimeMillis()}.zip")
+        val outputJar = File(cacheDir, "JarBuilder-local-${System.currentTimeMillis()}.jar")
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(sourceZip).use { output -> input.copyTo(output) }
+            } ?: error("Не удалось открыть ZIP проекта")
+
+            var classCount = 0
+            var resourceCount = 0
+            ZipFile(sourceZip).use { zip ->
+                val selected = linkedMapOf<String, java.util.zip.ZipEntry>()
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.isDirectory) continue
+                    val original = entry.name.replace('\\\\', '/')
+                    if (original.startsWith("/") || original.split("/").any { it == ".." }) continue
+                    val lower = original.lowercase()
+                    if (lower.endsWith(".sf") || lower.endsWith(".rsa") || lower.endsWith(".dsa") ||
+                        lower.endsWith(".ec") || lower == "meta-inf/manifest.mf") continue
+
+                    val outputName = when {
+                        "/build/classes/java/main/" in original ->
+                            original.substringAfter("/build/classes/java/main/")
+                        original.startsWith("build/classes/java/main/") ->
+                            original.removePrefix("build/classes/java/main/")
+                        "/build/classes/kotlin/main/" in original ->
+                            original.substringAfter("/build/classes/kotlin/main/")
+                        original.startsWith("build/classes/kotlin/main/") ->
+                            original.removePrefix("build/classes/kotlin/main/")
+                        "/build/resources/main/" in original ->
+                            original.substringAfter("/build/resources/main/")
+                        original.startsWith("build/resources/main/") ->
+                            original.removePrefix("build/resources/main/")
+                        "/target/classes/" in original ->
+                            original.substringAfter("/target/classes/")
+                        original.startsWith("target/classes/") ->
+                            original.removePrefix("target/classes/")
+                        original.startsWith("src/main/resources/") ->
+                            original.removePrefix("src/main/resources/")
+                        original.startsWith("META-INF/") || original.startsWith("assets/") ||
+                            original.startsWith("data/") -> original
+                        lower.endsWith(".class") -> original
+                        else -> ""
+                    }
+                    if (outputName.isBlank() || outputName.startsWith("/") ||
+                        outputName.split("/").any { it == ".." }) continue
+
+                    val isClass = outputName.endsWith(".class", true)
+                    val isResource = !isClass && (
+                        "/build/resources/main/" in original ||
+                        original.startsWith("build/resources/main/") ||
+                        "/target/classes/" in original ||
+                        original.startsWith("target/classes/") ||
+                        original.startsWith("src/main/resources/") ||
+                        original.startsWith("META-INF/") ||
+                        original.startsWith("assets/") ||
+                        original.startsWith("data/")
+                    )
+                    if (!isClass && !isResource) continue
+                    if (entry.size > 100L * 1024L * 1024L) continue
+                    if (selected.putIfAbsent(outputName, entry) == null) {
+                        if (isClass) classCount++ else resourceCount++
+                    }
+                }
+
+                if (classCount == 0) {
+                    error("В ZIP не найдены готовые .class-файлы. Эта функция упаковывает уже скомпилированные классы; ZIP только с .java пока нужно собирать через облачную сборку.")
+                }
+
+                val manifest = Manifest().apply {
+                    mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
+                    mainAttributes[Attributes.Name("Created-By")] = "JarBuilder"
+                }
+                JarOutputStream(FileOutputStream(outputJar), manifest).use { jar ->
+                    for ((name, entry) in selected) {
+                        jar.putNextEntry(JarEntry(name))
+                        zip.getInputStream(entry).use { input -> input.copyTo(jar) }
+                        jar.closeEntry()
+                    }
+                }
+            }
+
+            ZipFile(outputJar).use { jar ->
+                val verified = jar.entries().asSequence().count { !it.isDirectory }
+                if (verified == 0) error("Получился пустой JAR.")
+            }
+            pendingJar = outputJar
+            saveBuildHistory("Успешно", queryName(uri), "Локально упаковано: $classCount классов, $resourceCount ресурсов")
+            log("ЛОКАЛЬНАЯ УПАКОВКА ГОТОВА\n\nКлассов: $classCount\nРесурсов: $resourceCount\nJAR: ${outputJar.name}\n\nВыбери место сохранения.")
+            val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/java-archive"
+                putExtra(Intent.EXTRA_TITLE, outputJar.name)
+            }
+            startActivityForResult(save, 6)
+        } catch (e: Exception) {
+            val failure = e.message?.take(500) ?: e.javaClass.simpleName
+            saveBuildHistory("Ошибка", queryName(uri), failure)
+            log("ОШИБКА ЛОКАЛЬНОЙ УПАКОВКИ\n\n$failure")
+        } finally {
+            sourceZip.delete()
+        }
+    }
 
     private fun securityCheck(uri: Uri) {
         val temp = File(cacheDir, "security-${System.currentTimeMillis()}.jar")
