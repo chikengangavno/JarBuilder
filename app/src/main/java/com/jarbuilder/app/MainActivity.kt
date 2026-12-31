@@ -1480,35 +1480,72 @@ class MainActivity : Activity() {
     private fun buildErrorReport(stage: String, raw: String): String {
         val message = raw.trim().ifBlank { "Неизвестная ошибка" }
         val lower = message.lowercase()
+        val lines = message.lines()
+        val primary = lines.firstOrNull { line ->
+            val item = line.trim().lowercase()
+            item.isNotBlank() && (
+                " error:" in item || item.startsWith("e: ") || item.startsWith("* what went wrong:") ||
+                "could not " in item || "failed " in item || "exception" in item ||
+                "cannot " in item || "no such " in item || "not found" in item
+            )
+        }?.trim()?.take(700) ?: lines.firstOrNull { it.isNotBlank() }?.trim()?.take(700) ?: "Не удалось определить строку ошибки"
+
+        val locationMatch = Regex("""([A-Za-z0-9_./\\\\-]+\\.(?:java|kt|gradle|kts)):(\\d+)(?::(\\d+))?""")
+            .find(message)
+        val location = locationMatch?.let {
+            val column = it.groupValues.getOrNull(3).orEmpty()
+            "Файл: \${it.groupValues[1]}, строка \${it.groupValues[2]}" +
+                if (column.isNotBlank()) ", столбец $column" else ""
+        } ?: "Файл и строка в логе не указаны."
+
         val advice = when {
-            "cannot find symbol" in lower || ("package " in lower && " does not exist" in lower) || "unresolved reference" in lower || "could not resolve" in lower ->
-                "Не найдена зависимость или API. Проверь импорты и версии Minecraft/Fabric/Forge; добавь совместимый JAR в libs/ или Gradle dependencies. Для Minecraft-классов используй облачную сборку с Loom."
-            "javax.lang.model" in lower || "sourceversion" in lower || "no class def found" in lower ->
-                "Проект использует API полного JDK, которого нет во встроенном Android-компиляторе. Попробуй облачную Gradle-сборку; проверь Java toolchain и зависимости."
+            "could not find method" in lower || "unknown property" in lower ->
+                "Gradle не распознал настройку или метод. Открой указанный build.gradle/build.gradle.kts, проверь название свойства и используй синтаксис именно для своей версии Gradle/плагина. Не вставляй Kotlin DSL-синтаксис в build.gradle и Groovy-синтаксис в build.gradle.kts."
+            "plugin" in lower && ("was not found" in lower || "not found in any of the following sources" in lower || "unknown plugin" in lower) ->
+                "Не найден Gradle-плагин. Проверь plugins { id(...) version ... }, settings.gradle(.kts) и pluginManagement.repositories. Укажи существующую версию плагина и репозитории Gradle Plugin Portal/Maven, не меняя версию наугад."
+            "could not resolve all files" in lower || "could not resolve" in lower || "could not find" in lower || "failed to resolve" in lower ->
+                "Не разрешилась зависимость. Найди координаты group:artifact:version в строке ошибки; проверь опечатку и наличие версии в mavenCentral(), Fabric Maven или другом нужном репозитории. Если ошибка про сеть/timeout — повтори при стабильном интернете."
+            ("package " in lower && " does not exist" in lower) || "cannot find symbol" in lower || "unresolved reference" in lower ->
+                "Не найден класс/пакет. Проверь импорт и добавь именно ту библиотеку/API, которой принадлежит класс. Для Minecraft/Fabric проверь совместимость версии Minecraft, Fabric Loader, Fabric API и Loom; обычный JAR без нужного Minecraft classpath проблему не решит."
+            "namespace not specified" in lower ->
+                "В модуле Android Gradle Plugin не задан namespace. Добавь namespace = \"имя.пакета\" в блок android { } файла build.gradle.kts (или namespace \"имя.пакета\" для Groovy)."
+            "manifest merger failed" in lower || "manifest merger" in lower ->
+                "Конфликт AndroidManifest.xml. Открой секцию Merging Errors в логе, исправь указанный атрибут/компонент или добавь tools:replace только для реально конфликтующего атрибута."
+            "duplicate class" in lower ->
+                "Один и тот же класс попал в classpath дважды. Удали или исключи одну из дублирующих зависимостей; проверь версии библиотек и транзитивные зависимости."
+            "duplicate resources" in lower || "more than one file was found with os independent path" in lower ->
+                "Два ресурса имеют одинаковый путь. Найди оба файла в зависимостях или src/main/resources и оставь один; для META-INF лицензий/служебных файлов настрой packaging.resources.excludes."
+            "unsupported class file major version" in lower || "class file has wrong version" in lower || "incompatible version of kotlin" in lower ->
+                "Несовместимая версия Java/Kotlin. Сверь JDK, Gradle, Android Gradle Plugin/Kotlin plugin и targetCompatibility. Не понижай target, если зависимость уже собрана более новой Java."
             "source option" in lower || "target option" in lower || "invalid source release" in lower || ("release version" in lower && "not supported" in lower) ->
-                "Несовместимая версия Java. Сверь sourceCompatibility, targetCompatibility и toolchain с требуемой версией проекта (например 17, 21 или 25)."
+                "Выбран неподдерживаемый уровень Java. Установи JDK нужной версии и согласуй sourceCompatibility, targetCompatibility и toolchain."
             "public class" in lower && "should be declared" in lower ->
-                "Имя .java-файла не совпадает с именем public-класса. Переименуй файл так, чтобы имена совпадали."
-            "duplicate class" in lower || "already defined" in lower ->
-                "Класс попал в сборку несколько раз. Удали дубликат исходника или повторно подключённую зависимость."
-            "unsupported class file major version" in lower || "class file has wrong version" in lower ->
-                "JAR-зависимость собрана более новой Java. Запусти сборку с подходящей JDK или возьми совместимую версию зависимости."
-            "исходники .java" in lower || "no java source" in lower ->
-                "В ZIP не найдены .java-файлы. Упакуй папку проекта целиком, включая src/main/java."
-            "zip" in lower && ("invalid" in lower || "end header" in lower || "unexpected end" in lower || "malformed" in lower) ->
-                "Архив повреждён или неполный. Пересоздай ZIP и проверь его архиватором."
+                "Имя файла не совпадает с именем public-класса. Переименуй .java-файл в точное имя public-класса."
+            "already defined" in lower || "redeclaration" in lower ->
+                "Объявление повторяется. Удали повторный класс/метод/переменную либо исправь конфликтующий пакет."
+            "outofmemoryerror" in lower || "java heap space" in lower || "not enough memory" in lower ->
+                "Не хватило памяти сборщику. Закрой тяжёлые приложения, уменьши параллельность Gradle и повтори сборку. Не увеличивай heap выше доступной памяти устройства/runner."
+            "permission denied" in lower || "operation not permitted" in lower ->
+                "Нет прав на файл или запуск скрипта. Проверь права доступа; для gradlew в Linux runner нужен chmod +x gradlew. Не меняй права всему проекту."
+            "timed out" in lower || "unknownhost" in lower || "network is unreachable" in lower || "connection reset" in lower ->
+                "Сетевая ошибка загрузки зависимости. Проверь интернет и адрес Maven-репозитория, затем повтори сборку. Если ошибка повторяется — проверь доступность репозитория."
             "401" in lower || "bad credentials" in lower ->
-                "GitHub отклонил токен. Проверь, что токен действителен и имеет нужные права."
+                "GitHub отклонил авторизацию. Проверь токен, срок его действия и доступ к нужному репозиторию."
             "403" in lower || "resource not accessible" in lower ->
-                "Недостаточно прав GitHub. Разреши Actions и доступ к репозиторию; для приватного репозитория нужны соответствующие scopes."
+                "GitHub запретил действие из-за прав. Проверь Repository permissions, разрешение Actions и scopes токена (для приватного репозитория — repo и workflow)."
             "no production jar" in lower || "remapjar" in lower || "jar-артефакт не найден" in lower ->
-                "JAR не создан или не найден. Для Fabric Loom запусти remapJar; проверь build/libs/ и исключи *-dev.jar."
-            "could not find" in lower || "could not resolve" in lower || "timed out" in lower || "unknownhost" in lower || "network is unreachable" in lower ->
-                "Не удалось загрузить зависимость. Проверь интернет, репозитории Maven/Gradle и координаты зависимости; повтори облачную сборку."
+                "Production JAR не создан. Для Fabric Loom проверь задачу remapJar и результат в build/libs/. Не используй *-dev.jar, *-sources.jar или *-javadoc.jar."
+            "исходники .java" in lower || "no java source" in lower ->
+                "В архиве нет исходников .java. Упакуй корень проекта вместе с src/main/java; не выбирай только папку build/."
+            "zip" in lower && ("invalid" in lower || "end header" in lower || "unexpected end" in lower || "malformed" in lower) ->
+                "ZIP/JAR повреждён или не полностью скачан. Создай архив заново и проверь, что он открывается архиватором."
+            "javax.lang.model" in lower || "sourceversion" in lower || "no class def found" in lower ->
+                "Встроенный Android-компилятор не предоставляет часть API полного JDK. Для такого проекта используй облачную Gradle-сборку; проверь JDK и зависимости."
             else ->
-                "Автоматически менять исходники небезопасно. Проверь первую ошибку компилятора и указанную строку/файл. Для Gradle/Fabric попробуй облачную сборку."
+                "Автоизменение исходников не выполнялось: по одному фрагменту лога нельзя безопасно менять код. Смотри первую причину и файл/строку ниже. Если это Fabric-мод с net.minecraft.*, выбирай облачную Gradle/Loom-сборку, а не упаковку готовых классов."
         }
-        return "ДИАГНОСТИКА ОШИБКИ · $stage\n\nЧТО ИСПРАВИТЬ\n$advice\n\nПОЛНЫЙ ФРАГМЕНТ ЛОГА\n" + message.takeLast(9000) + ""
+
+        return "ДИАГНОСТИКА ОШИБКИ · $stage\n\nПЕРВАЯ ПРИЧИНА\n$primary\n\nГДЕ ИСПРАВЛЯТЬ\n$location\n\nЧТО ИМЕННО СДЕЛАТЬ\n$advice\n\nАВТОИСПРАВЛЕНИЕ\nБезопасное автоматическое исправление для этой ошибки не определено — исходники не изменялись.\n\nПОЛНЫЙ ФРАГМЕНТ ЛОГА\n\${message.takeLast(9000)}"
     }
 
     private fun log(message: String) {
