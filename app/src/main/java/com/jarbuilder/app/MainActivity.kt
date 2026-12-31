@@ -602,8 +602,7 @@ jobs:
             while (true) {
                 val entry = input.nextEntry ?: break
                 if (!entry.isDirectory && entry.name.substringAfterLast('/') == "build.log") {
-                    val bytes = input.readBytes().take(24000).toByteArray()
-                    result = bytes.toString(Charsets.UTF_8).takeLast(12000)
+                    result = input.bufferedReader(Charsets.UTF_8).use { it.readText().takeLast(12000) }
                     break
                 }
                 input.closeEntry()
