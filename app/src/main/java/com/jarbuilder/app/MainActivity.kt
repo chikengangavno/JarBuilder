@@ -137,7 +137,7 @@ class MainActivity : Activity() {
         tools.addView(toolRow("08", "Резервные копии проектов", "Сохранить ZIP проекта и восстановить его позже") { backupDialog() })
         tools.addView(toolRow("09", "Компиляция Java офлайн", "Скомпилировать .java из ZIP и собрать JAR") { pick(9) })
         tools.addView(toolRow("10", "Собрать мод из ZIP телефона", "Загрузить исходники и собрать Gradle-мод") { pick(11) })
-        tools.addView(toolRow("11", "Встроенная сборка мода", "ZIP → Java-компилятор ECJ → JAR прямо на телефоне, без Termux") { pick(12) })
+        tools.addView(toolRow("11", "Встроенная Fabric-сборка", "ZIP → ECJ → JAR без Termux; исходные зависимости берутся из ZIP") { pick(12) })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -772,7 +772,7 @@ jobs:
             8 -> createProjectBackup(uri)
             9 -> compileJavaProject(uri)
             11 -> localModBuildDialog(uri)
-            12 -> compileJavaProject(uri)
+            12 -> embeddedFabricBuildDialog(uri)
             10 -> {
                 val source = pendingBackup ?: return
                 try {
@@ -1083,7 +1083,46 @@ jobs:
         }.setPositiveButton("Закрыть", null).show()
     }
 
-    private fun compileJavaProject(uri: Uri) {
+    private fun embeddedFabricBuildDialog(uri: Uri) {
+        val versionInput = EditText(this).apply {
+            hint = "Minecraft version (например 26.1.2)"
+            setText("26.1.2")
+            setSingleLine(true)
+        }
+        val idInput = EditText(this).apply {
+            hint = "Mod ID (a-z, 0-9, _)"
+            setText("my_fabric_mod")
+            setSingleLine(true)
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(versionInput)
+            addView(idInput)
+            addView(text("Сборка выполняется встроенным ECJ-компилятором Android. ZIP должен содержать src/main/java, src/main/resources и JAR-зависимости в libs/. Если код импортирует net.minecraft.*, соответствующие совместимые API/JAR должны уже находиться в ZIP: встроенный компилятор пока не выполняет remap Minecraft как Fabric Loom.", 12f, muted))
+        }
+        AlertDialog.Builder(this).setTitle("Встроенная Fabric-сборка").setView(form)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Собрать JAR", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val version = versionInput.text.toString().trim()
+                        val modId = idInput.text.toString().trim()
+                        if (!version.matches(Regex("[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:[-+A-Za-z0-9.]*)?")) ||
+                            !modId.matches(Regex("[a-z][a-z0-9_]{1,63}"))) {
+                            Toast.makeText(this, "Проверь версию Minecraft и Mod ID", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        dialog.dismiss()
+                        compileJavaProject(uri, version, modId)
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun compileJavaProject(uri: Uri, fabricMinecraftVersion: String? = null, fabricModId: String? = null) {
         log("ФАЙЛ ВЫБРАН: ${queryName(uri)}\n\nПодготовка проекта…")
         Thread {
         val work = File(cacheDir, "java-compile-${System.currentTimeMillis()}")
@@ -1195,6 +1234,32 @@ jobs:
                 }
             }
 
+            if (fabricMinecraftVersion != null && fabricModId != null &&
+                resourceFiles.none { it.second.equals("fabric.mod.json", ignoreCase = true) }) {
+                val sourceText = sourceFiles.joinToString("\n") { runCatching { it.readText(Charsets.UTF_8) }.getOrDefault("") }
+                val packageName = Regex("(?m)^\\s*package\\s+([A-Za-z0-9_.]+)\\s*;").find(sourceText)?.groupValues?.get(1).orEmpty()
+                val initializerClass = Regex("class\\s+([A-Za-z_][A-Za-z0-9_]*)[^{]*implements\\s+(?:[A-Za-z0-9_.]+\\.)?ModInitializer", RegexOption.DOT_MATCHES_ALL)
+                    .find(sourceText)?.groupValues?.get(1)
+                val entrypoints = org.json.JSONArray()
+                if (initializerClass != null) entrypoints.put(if (packageName.isBlank()) initializerClass else "$packageName.$initializerClass")
+                val metadata = JSONObject()
+                    .put("schemaVersion", 1)
+                    .put("id", fabricModId)
+                    .put("version", "1.0.0")
+                    .put("name", fabricModId.replace('_', ' ').replaceFirstChar { it.uppercase() })
+                    .put("description", "Built with JarBuilder on Android")
+                    .put("environment", "*")
+                    .put("depends", JSONObject()
+                        .put("fabricloader", ">=0.16.0")
+                        .put("minecraft", "~$fabricMinecraftVersion")
+                        .put("java", ">=17"))
+                if (initializerClass != null) metadata.put("entrypoints", JSONObject().put("main", entrypoints))
+                val metadataFile = File(resourcesDir, "fabric.mod.json")
+                metadataFile.parentFile?.mkdirs()
+                metadataFile.writeText(metadata.toString(2), Charsets.UTF_8)
+                resourceFiles.add(metadataFile to "fabric.mod.json")
+                resourceCount++
+            }
             if (sourceFiles.isEmpty()) error("В ZIP не найдены исходники .java. Выбери архив с Java-кодом.")
             val bootCandidates = listOf(
                 System.getProperty("java.boot.class.path").orEmpty(),
@@ -1279,7 +1344,7 @@ jobs:
                 if (jar.entries().asSequence().none { !it.isDirectory }) error("Получился пустой JAR.")
             }
             pendingJar = outputJar
-            saveBuildHistory("Успешно", queryName(uri), "Локально скомпилировано: $sourceCount исходников, $classCount классов")
+            saveBuildHistory("Успешно", queryName(uri), "Встроенная ECJ-компиляция: $sourceCount исходников, $classCount классов")
             runOnUiThread {
                 log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nТестовых файлов пропущено: $testSourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов добавлено: $resourceAdded\nРазмер JAR: ${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
                 val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
