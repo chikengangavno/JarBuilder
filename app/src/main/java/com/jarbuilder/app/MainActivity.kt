@@ -103,7 +103,7 @@ class MainActivity : Activity() {
             background = shape(if (dark) Color.rgb(27, 49, 42) else Color.rgb(226, 242, 233), 14)
         }
         status.addView(View(this).apply { background = shape(accent, 20); layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)) })
-        status.addView(text("  Облачная сборка JAR доступна • ZIP пока анализируется", 12f, if (dark) Color.rgb(177, 224, 197) else Color.rgb(43, 104, 72), true))
+        status.addView(text("  GitHub Actions • публичные проекты и ZIP GitHub", 12f, if (dark) Color.rgb(177, 224, 197) else Color.rgb(43, 104, 72), true))
         root.addView(status)
 
         root.addView(text("Быстрый старт", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -290,7 +290,9 @@ class MainActivity : Activity() {
                     startActivityForResult(save, 6)
                 }
             } catch (e: Exception) {
-                runOnUiThread { log("ОШИБКА ОБЛАЧНОЙ СБОРКИ\n\n${e.message}") }
+                val failure = e.message?.take(500) ?: e.javaClass.simpleName
+                saveBuildHistory("Ошибка", if (archiveUrl.isNotBlank()) archiveUrl else repository, failure)
+                runOnUiThread { log("ОШИБКА ОБЛАЧНОЙ СБОРКИ\n\n${failure}") }
             }
         }.start()
     }
