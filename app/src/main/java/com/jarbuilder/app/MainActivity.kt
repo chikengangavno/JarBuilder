@@ -144,7 +144,7 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
         }
         root.addView(logView)
-        root.addView(text("JARBUILDER  •  VERSION 0.4.4  •  ANDROID 10+", 10f, muted, true).apply {
+        root.addView(text("JARBUILDER  •  VERSION 0.4.5  •  ANDROID 10+", 10f, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(4))
         })
@@ -201,12 +201,32 @@ class MainActivity : Activity() {
                 putGitHubContent(fullName, "mod-source.zip", archive64, token, "Upload private mod ZIP", defaultBranch)
                 val workflow64 = android.util.Base64.encodeToString(privateModWorkflow.replace("__GRADLE_TASK__", task).toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                 putGitHubContent(fullName, ".github/workflows/build-mod.yml", workflow64, token, "Add mod build workflow", defaultBranch)
-                runOnUiThread { log("Исходники загружены в приватный репозиторий $fullName. Запускаю Gradle…") }
-                githubRequestJson("https://api.github.com/repos/$fullName/actions/workflows/build-mod.yml/dispatches", token, "POST", JSONObject().put("ref", defaultBranch), true)
+                runOnUiThread { log("Исходники загружены в приватный репозиторий $fullName. Проверяю регистрацию workflow…") }
+                var workflow: JSONObject? = null
+                var workflowError = ""
+                for (attempt in 0 until 12) {
+                    try {
+                        workflow = githubGetJson("https://api.github.com/repos/$fullName/actions/workflows/build-mod.yml", token)
+                        if (workflow.optLong("id") > 0L && workflow.optString("state") == "active") break
+                        workflow = null
+                        workflowError = "GitHub пока не активировал workflow"
+                    } catch (e: Exception) {
+                        workflowError = e.message.orEmpty()
+                    }
+                    Thread.sleep(2500)
+                }
+                val workflowId = workflow?.optLong("id") ?: 0L
+                if (workflowId <= 0L) error("GitHub не зарегистрировал .github/workflows/build-mod.yml после загрузки. Причина: $workflowError. Проверь, что Actions разрешены в настройках репозитория и токен имеет права repo + workflow. Исходники сохранены в $fullName.")
+                runOnUiThread { log("Workflow найден (ID $workflowId). Запускаю сборку…") }
+                try {
+                    githubRequestJson("https://api.github.com/repos/$fullName/actions/workflows/$workflowId/dispatches", token, "POST", JSONObject().put("ref", defaultBranch), true)
+                } catch (e: Exception) {
+                    error("Workflow найден, но GitHub отклонил запуск: ${e.message}. Проверь Actions permissions и scopes repo + workflow. Репозиторий: $fullName")
+                }
                 var runId = 0L
                 for (i in 0 until 40) {
                     Thread.sleep(3000)
-                    val runs = githubGetJson("https://api.github.com/repos/$fullName/actions/workflows/build-mod.yml/runs?event=workflow_dispatch&per_page=5", token).optJSONArray("workflow_runs") ?: continue
+                    val runs = githubGetJson("https://api.github.com/repos/$fullName/actions/workflows/$workflowId/runs?event=workflow_dispatch&per_page=5", token).optJSONArray("workflow_runs") ?: continue
                     if (runs.length() > 0) { runId = runs.optJSONObject(0).optLong("id"); if (runId > 0L) break }
                 }
                 if (runId == 0L) error("Не удалось получить ID запуска сборки. Репозиторий: $fullName")
