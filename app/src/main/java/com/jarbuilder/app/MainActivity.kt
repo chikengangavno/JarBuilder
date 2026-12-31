@@ -935,7 +935,7 @@ class MainActivity : Activity() {
             }
             pendingJar = outputJar
             saveBuildHistory("Успешно", queryName(uri), "Локально скомпилировано: $sourceCount исходников, $classCount классов")
-            log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов: $resourceCount\nРазмер JAR: ${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
+            log("ЛОКАЛЬНАЯ КОМПИЛЯЦИЯ ГОТОВА\n\nИсходников: $sourceCount\nСкомпилировано классов: $classCount\nЗависимостей JAR: $dependencyCount\nРесурсов добавлено: $resourceAdded\nРазмер JAR: ${readableSize(outputJar.length())}\n\nВыбери место сохранения.")
             val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "application/java-archive"
