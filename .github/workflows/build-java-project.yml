@@ -69,6 +69,12 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon "$TASK_NAME"
 
+      - name: Install Gradle when wrapper is missing
+        if: hashFiles('project/gradlew') == '' && (hashFiles('project/build.gradle') != '' || hashFiles('project/build.gradle.kts') != '')
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
       - name: Build Gradle project without wrapper
         if: hashFiles('project/gradlew') == '' && (hashFiles('project/build.gradle') != '' || hashFiles('project/build.gradle.kts') != '')
         working-directory: project
