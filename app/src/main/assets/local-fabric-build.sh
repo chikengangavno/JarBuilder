@@ -26,11 +26,12 @@ export PATH="$JAVA_HOME/bin:$PATH"
 java -version
 
 GRADLE_VERSION="9.7.1"
-GRADLE_HOME="$BASE/gradle-$GRADLE_VERSION"
+GRADLE_HOME="$HOME/.cache/jarbuilder/gradle-$GRADLE_VERSION"
 if [ ! -x "$GRADLE_HOME/bin/gradle" ]; then
-  echo "Downloading Gradle $GRADLE_VERSION..."
+  echo "Downloading Gradle $GRADLE_VERSION (cached for future builds)..."
+  mkdir -p "$HOME/.cache/jarbuilder"
   curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$BASE/gradle.zip"
-  unzip -q "$BASE/gradle.zip" -d "$BASE"
+  unzip -q "$BASE/gradle.zip" -d "$HOME/.cache/jarbuilder"
   rm -f "$BASE/gradle.zip"
 fi
 GRADLE="$GRADLE_HOME/bin/gradle"
@@ -147,7 +148,7 @@ else
   for buildfile in "$ROOT/build.gradle" "$ROOT/build.gradle.kts"; do
     [ -f "$buildfile" ] || continue
     sed -i 's/fabric-loom/net.fabricmc.fabric-loom/g' "$buildfile"
-    sed -i 's/modImplementation/implementation/g; s/modCompileOnly/compileOnly/g; s/modApi/api/g; s/remapJar/jar/g' "$buildfile"
+    sed -i 's/modImplementation/implementation/g; s/modCompileOnly/compileOnly/g; s/modApi/api/g; s/remapJar/jar/g; s/VERSION_17/VERSION_25/g; s/VERSION_21/VERSION_25/g; s/LanguageVersion.of(17)/LanguageVersion.of(25)/g; s/LanguageVersion.of(21)/LanguageVersion.of(25)/g; s/release = 17/release = 25/g; s/release = 21/release = 25/g' "$buildfile"
     sed -i -E '/^[[:space:]]*mappings[[:space:]]+/d' "$buildfile"
     sed -i -E "s|(id[[:space:]]+['\"]net.fabricmc.fabric-loom['\"][[:space:]]+version[[:space:]]+)'[^'\"]+'|\\1'1.18.2'|" "$buildfile" || true
     sed -i -E 's|(id\("net.fabricmc.fabric-loom"\)[[:space:]]+version[[:space:]]+)"[^"]+"|\1"1.18.2"|' "$buildfile" || true
