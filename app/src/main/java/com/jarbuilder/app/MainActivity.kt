@@ -218,7 +218,13 @@ class MainActivity : Activity() {
                     Thread.sleep(3000)
                 }
                 val finalRun = completed ?: error("Сборка ещё выполняется. Репозиторий: $fullName")
-                if (finalRun.optString("conclusion") != "success") error("Gradle завершился: " + finalRun.optString("conclusion") + ". Репозиторий: $fullName")
+                if (finalRun.optString("conclusion") != "success") {
+                    val details = runCatching { fetchBuildLog(fullName, runId, token) }.getOrNull().orEmpty()
+                    error("Gradle завершился: " + finalRun.optString("conclusion") +
+                        ". Репозиторий: $fullName" +
+                        if (details.isNotBlank()) "\n\nПОСЛЕДНИЕ СТРОКИ ЛОГА:\n$details" else
+                            "\nЛог сборки можно открыть в GitHub Actions.")
+                }
                 val artifacts = githubGetJson("https://api.github.com/repos/$fullName/actions/runs/$runId/artifacts", token).optJSONArray("artifacts") ?: error("Список артефактов пуст")
                 var artifactUrl = ""
                 for (i in 0 until artifacts.length()) { val a = artifacts.optJSONObject(i)
@@ -317,28 +323,64 @@ jobs:
         run: |
           set -euo pipefail
           cd "${'$'}{{ steps.project.outputs.root }}"
+          set -o pipefail
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
-            if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
-            else mvn -B -DskipTests __GRADLE_TASK__
+            if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package 2>&1 | tee "${'$'}GITHUB_WORKSPACE/build.log"
+            else mvn -B -DskipTests __GRADLE_TASK__ 2>&1 | tee "${'$'}GITHUB_WORKSPACE/build.log"
             fi
           elif [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew --no-daemon __GRADLE_TASK__
+            ./gradlew --no-daemon --stacktrace __GRADLE_TASK__ 2>&1 | tee "${'$'}GITHUB_WORKSPACE/build.log"
           else
-            gradle --no-daemon __GRADLE_TASK__
+            gradle --no-daemon --stacktrace __GRADLE_TASK__ 2>&1 | tee "${'$'}GITHUB_WORKSPACE/build.log"
           fi
-      - name: Collect production JARs
+      - name: Collect primary production JAR
         shell: bash
         run: |
           set -euo pipefail
-          find project -type f -path "*/build/libs/*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" ! -name "*-javadoc.jar" -exec cp {} output/ +
-          find project -type f -path "*/target/*.jar" ! -name "*-sources.jar" ! -name "*-javadoc.jar" -exec cp {} output/ +
-          test -n "${'$'}(find output -name "*.jar" -print -quit)"
+          python3 - <<'PY'
+          import pathlib, shutil
+          candidates = []
+          for p in pathlib.Path("project").rglob("*.jar"):
+              s = p.as_posix().lower()
+              if "/.gradle/" in s or "/.git/" in s:
+                  continue
+              if p.name.lower().endswith(("-sources.jar", "-javadoc.jar", "-dev.jar", "-original.jar")):
+                  continue
+              if "/build/libs/" not in s and "/target/" not in s:
+                  continue
+              try:
+                  size = p.stat().st_size
+              except OSError:
+                  continue
+              if size:
+                  candidates.append(p)
+          if not candidates:
+              raise SystemExit("No production JAR found in build/libs or target.")
+          def rank(p):
+              n = p.name.lower()
+              priority = 0 if "remapped" in n else 1 if ("shadow" in n or "-all" in n) else 2
+              return (priority, -p.stat().st_size, p.as_posix())
+          chosen = sorted(candidates, key=rank)[0]
+          pathlib.Path("output").mkdir(exist_ok=True)
+          shutil.copy2(chosen, "output/Minecraft-mod.jar")
+          print(f"Selected production JAR: {chosen} ({chosen.stat().st_size} bytes)")
+          print(f"Other production candidates: {len(candidates)-1}")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: Minecraft-mod-JAR
-          path: output/*.jar
+          path: output/Minecraft-mod.jar
+          if-no-files-found: error
           retention-days: 2
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minecraft-build-logs
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 3
 """.trimIndent()
 
     private fun cloudBuildDialog() {
@@ -534,6 +576,34 @@ jobs:
             .setView(ScrollView(this).apply { addView(body) })
             .setNeutralButton("Очистить") { _, _ -> prefs.edit().remove("items").apply(); Toast.makeText(this, "История очищена", Toast.LENGTH_SHORT).show() }
             .setPositiveButton("Закрыть", null).show()
+    }
+
+    private fun fetchBuildLog(repository: String, runId: Long, token: String): String {
+        val artifacts = githubGetJson("https://api.github.com/repos/$repository/actions/runs/$runId/artifacts", token)
+            .optJSONArray("artifacts") ?: return ""
+        var url = ""
+        for (i in 0 until artifacts.length()) {
+            val item = artifacts.optJSONObject(i) ?: continue
+            if (item.optString("name") == "Minecraft-build-logs" && !item.optBoolean("expired")) {
+                url = item.optString("archive_download_url")
+                break
+            }
+        }
+        if (url.isBlank()) return ""
+        val archive = downloadArtifactZip(url, token)
+        var result = ""
+        ZipInputStream(archive.inputStream().buffered()).use { input ->
+            while (true) {
+                val entry = input.nextEntry ?: break
+                if (!entry.isDirectory && entry.name.substringAfterLast('/') == "build.log") {
+                    val bytes = input.readBytes().take(24000).toByteArray()
+                    result = bytes.toString(Charsets.UTF_8).takeLast(12000)
+                    break
+                }
+                input.closeEntry()
+            }
+        }
+        return result
     }
 
     private fun githubGetJson(url: String, token: String): JSONObject {
