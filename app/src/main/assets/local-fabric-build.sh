@@ -118,6 +118,17 @@ EOF
 }
 EOF
   fi
+  if ! grep -q '"entrypoints"' "$ROOT/src/main/resources/fabric.mod.json"; then
+    ENTRY_FILE="$(grep -R -l 'implements[[:space:]].*ModInitializer' "$ROOT/src/main/java" 2>/dev/null | head -n 1 || true)"
+    if [ -n "$ENTRY_FILE" ]; then
+      ENTRY_CLASS="$(grep -m 1 -E 'class[[:space:]]+[A-Za-z_][A-Za-z0-9_]*' "$ENTRY_FILE" | sed -E 's/.*class[[:space:]]+([A-Za-z_][A-Za-z0-9_]*).*/\1/')"
+      ENTRY_PACKAGE="$(grep -m 1 -E '^package[[:space:]]+' "$ENTRY_FILE" | sed -E 's/^package[[:space:]]+([^;]+);.*/\1/' || true)"
+      ENTRY_POINT="$ENTRY_CLASS"
+      [ -z "$ENTRY_PACKAGE" ] || ENTRY_POINT="$ENTRY_PACKAGE.$ENTRY_CLASS"
+      sed -i "/\"environment\"/i\\  \"entrypoints\": { \"main\": [\"$ENTRY_POINT\"] }," "$ROOT/src/main/resources/fabric.mod.json"
+      echo "Detected Fabric ModInitializer: $ENTRY_POINT"
+    fi
+  fi
 else
   echo "Existing Gradle project detected: $ROOT"
   touch "$ROOT/gradle.properties"
@@ -138,8 +149,8 @@ else
     sed -i 's/fabric-loom/net.fabricmc.fabric-loom/g' "$buildfile"
     sed -i 's/modImplementation/implementation/g; s/modCompileOnly/compileOnly/g; s/modApi/api/g; s/remapJar/jar/g' "$buildfile"
     sed -i -E '/^[[:space:]]*mappings[[:space:]]+/d' "$buildfile"
-    sed -i -E "s|(id[[:space:]]+['\"]net.fabricmc.fabric-loom['\"][[:space:]]+version[[:space:]]+)'[^'\"]+'|\\11.18.2'|" "$buildfile" || true
-    sed -i -E 's|(id\(["\x27]net.fabricmc.fabric-loom["\x27]\)[[:space:]]+version[[:space:]]+)"[^"]+"|\11.18.2"|' "$buildfile" || true
+    sed -i -E "s|(id[[:space:]]+['\"]net.fabricmc.fabric-loom['\"][[:space:]]+version[[:space:]]+)'[^'\"]+'|\\1'1.18.2'|" "$buildfile" || true
+    sed -i -E 's|(id\("net.fabricmc.fabric-loom"\)[[:space:]]+version[[:space:]]+)"[^"]+"|\1"1.18.2"|' "$buildfile" || true
   done
   if [ -f "$ROOT/src/main/resources/fabric.mod.json" ]; then
     sed -i -E 's/"minecraft"[[:space:]]*:[[:space:]]*"[^"]+"/"minecraft": "~26.1.2"/' "$ROOT/src/main/resources/fabric.mod.json"
