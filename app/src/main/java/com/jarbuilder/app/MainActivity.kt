@@ -125,7 +125,7 @@ class MainActivity : Activity() {
         tools.addView(toolRow("03", "Выбрать второй JAR", "Для сравнения с первым архивом") { pick(4) })
         tools.addView(toolRow("04", "Проверка безопасности JAR", "Подозрительные пути, файлы и структура") { pick(5) })
         tools.addView(toolRow("05", "Облачная сборка GitHub", "Собрать публичный Gradle / Maven проект в JAR") { cloudBuildDialog() })
-        tools.addView(toolRow("06", "История сборок", "Будет добавлена позже", false) { Toast.makeText(this@MainActivity, "История сборок ещё разрабатывается", Toast.LENGTH_SHORT).show() })
+        tools.addView(toolRow("06", "История сборок", "Последние успешные и неудачные сборки") { showBuildHistory() })
         root.addView(tools)
 
         root.addView(text("Журнал", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -279,6 +279,7 @@ class MainActivity : Activity() {
                 val artifactZip = downloadArtifactZip(downloadUrl, token)
                 val jarFile = extractFirstJar(artifactZip)
                 pendingJar = jarFile
+                saveBuildHistory("Успешно", if (archiveUrl.isNotBlank()) archiveUrl else repository, jarFile.name)
                 runOnUiThread {
                     log("ГОТОВО! Сборка успешна. Получен файл ${jarFile.name}. Выбери место сохранения.")
                     val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -292,6 +293,37 @@ class MainActivity : Activity() {
                 runOnUiThread { log("ОШИБКА ОБЛАЧНОЙ СБОРКИ\n\n${e.message}") }
             }
         }.start()
+    }
+
+
+    private fun saveBuildHistory(status: String, source: String, detail: String) {
+        val prefs = getSharedPreferences("jarbuilder_history", MODE_PRIVATE)
+        val old = runCatching { org.json.JSONArray(prefs.getString("items", "[]")) }.getOrDefault(org.json.JSONArray())
+        val item = JSONObject().put("status", status).put("source", source).put("detail", detail)
+            .put("time", java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date()))
+        val updated = org.json.JSONArray().put(item)
+        for (i in 0 until minOf(old.length(), 49)) updated.put(old.optJSONObject(i) ?: JSONObject())
+        prefs.edit().putString("items", updated.toString()).apply()
+    }
+
+    private fun showBuildHistory() {
+        val prefs = getSharedPreferences("jarbuilder_history", MODE_PRIVATE)
+        val items = runCatching { org.json.JSONArray(prefs.getString("items", "[]")) }.getOrDefault(org.json.JSONArray())
+        if (items.length() == 0) {
+            AlertDialog.Builder(this).setTitle("История сборок").setMessage("Пока нет записей. Запусти облачную сборку — результат появится здесь.")
+                .setPositiveButton("Закрыть", null).show()
+            return
+        }
+        val lines = (0 until items.length()).mapNotNull { i ->
+            val item = items.optJSONObject(i) ?: return@mapNotNull null
+            val icon = if (item.optString("status") == "Успешно") "✓" else "!"
+            icon + "  " + item.optString("time") + "\n" + item.optString("source") + "\n" + item.optString("detail")
+        }
+        val body = TextView(this).apply { text = lines.joinToString("\n\n────────────────\n\n"); textSize = 12f; setTextColor(fg); setPadding(dp(18), dp(12), dp(18), dp(12)); setTextIsSelectable(true) }
+        AlertDialog.Builder(this).setTitle("История сборок · " + items.length())
+            .setView(ScrollView(this).apply { addView(body) })
+            .setNeutralButton("Очистить") { _, _ -> prefs.edit().remove("items").apply(); Toast.makeText(this, "История очищена", Toast.LENGTH_SHORT).show() }
+            .setPositiveButton("Закрыть", null).show()
     }
 
     private fun githubGetJson(url: String, token: String): JSONObject {
