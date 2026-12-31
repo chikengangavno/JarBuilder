@@ -144,7 +144,7 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
         }
         root.addView(logView)
-        root.addView(text("JARBUILDER  •  VERSION 0.4.2  •  ANDROID 10+", 10f, muted, true).apply {
+        root.addView(text("JARBUILDER  •  VERSION 0.4.3  •  ANDROID 10+", 10f, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(4))
         })
@@ -162,7 +162,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(taskInput); addView(tokenInput)
-            addView(text("ZIP загрузится в новый приватный репозиторий GitHub. Поддерживаются Gradle и Maven; Java выбирается по настройкам проекта и версии Minecraft. Нужен classic token со scopes repo и workflow. Архив до 20 МБ. Токен не сохраняется приложением.", 12f, muted))
+            addView(text("ZIP загрузится в новый приватный репозиторий GitHub. Поддерживаются Gradle и Maven; Java выбирается по настройкам проекта и версии Minecraft. Перед сборкой выполняются только безопасные исправления: например, выдача права запуска gradlew. Это меняет только атрибут файла, не исходный код и не зависимости; приложение покажет, что именно изменено. Нужен classic token со scopes repo и workflow. Архив до 20 МБ. Токен не сохраняется приложением.", 12f, muted))
         }
         val dialog = AlertDialog.Builder(this).setTitle("Сборка ZIP с телефона").setView(form)
             .setNegativeButton("Отмена", null).setPositiveButton("Загрузить и собрать", null).create()
@@ -285,9 +285,9 @@ jobs:
           set -euo pipefail
           ROOT=""
           WRAPPER="${'$'}(find project -type f -name gradlew -print -quit)"
-          SETTINGS="${'$'}(find project -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+          SETTINGS="${'$'}(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
           POM="${'$'}(find project -type f -name pom.xml -print -quit)"
-          BUILD="${'$'}(find project -type f \\( -name build.gradle -o -name build.gradle.kts \\) -print -quit)"
+          BUILD="${'$'}(find project -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)"
           if [ -n "${'$'}WRAPPER" ]; then ROOT="${'$'}(dirname "${'$'}WRAPPER")"
           elif [ -n "${'$'}SETTINGS" ]; then ROOT="${'$'}(dirname "${'$'}SETTINGS")"
           elif [ -n "${'$'}BUILD" ]; then ROOT="${'$'}(dirname "${'$'}BUILD")"
@@ -296,7 +296,7 @@ jobs:
           fi
           echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="${'$'}(find "${'$'}ROOT" -maxdepth 5 -type f \\( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \\) -print)"
+          CONFIGS="${'$'}(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
           if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion[.]of[(]25[)]|jvmToolchain[(]25[)]|<maven.compiler.(release|source)>25|<java.version>25' ${'$'}CONFIGS; then JAVA_VERSION=25
           elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion[.]of[(]21[)]|jvmToolchain[(]21[)]|<maven.compiler.(release|source)>21|<java.version>21' ${'$'}CONFIGS; then JAVA_VERSION=21
           elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion[.]of[(]17[)]|jvmToolchain[(]17[)]|<maven.compiler.(release|source)>17|<java.version>17' ${'$'}CONFIGS; then JAVA_VERSION=17
