@@ -217,9 +217,9 @@ class MainActivity : Activity() {
                     ?: error("Не удалось прочитать собранный JAR.")
                 ZipFile(result).use { if (it.entries().asSequence().none { e -> !e.isDirectory }) error("JAR пустой.") }
                 pendingJar = result
-                saveBuildHistory("Успешно", queryName(uri), "Локальная Fabric 26.1.2 сборка через Termux: \${result.length()} байт")
+                saveBuildHistory("Успешно", queryName(uri), "Локальная Fabric 26.1.2 сборка через Termux: ${result.length()} байт")
                 runOnUiThread {
-                    log("ЛОКАЛЬНАЯ СБОРКА УСПЕШНА\n\nФайл: \${result.name}\nРазмер: \${readableSize(result.length())}\nMinecraft: 26.1.2\nЗагрузчик: Fabric\n\nВыбери место сохранения JAR.")
+                    log("ЛОКАЛЬНАЯ СБОРКА УСПЕШНА\n\nФайл: ${result.name}\nРазмер: ${readableSize(result.length())}\nMinecraft: 26.1.2\nЗагрузчик: Fabric\n\nВыбери место сохранения JAR.")
                     val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE); type = "application/java-archive"
                         putExtra(Intent.EXTRA_TITLE, result.name)
@@ -260,7 +260,7 @@ class MainActivity : Activity() {
 
     private fun findDownloadFile(folder: String, name: String): Uri? {
         val projection = arrayOf(MediaStore.MediaColumns._ID)
-        val selection = "\${MediaStore.MediaColumns.DISPLAY_NAME}=? AND \${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
         contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, arrayOf(name, folder), null)?.use { cursor ->
             if (cursor.moveToFirst()) return Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(0).toString())
         }
