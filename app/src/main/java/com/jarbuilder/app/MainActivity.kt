@@ -101,7 +101,7 @@ class MainActivity : Activity() {
             background = shape(if (dark) Color.rgb(27, 49, 42) else Color.rgb(226, 242, 233), 14)
         }
         status.addView(View(this).apply { background = shape(accent, 20); layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)) })
-        status.addView(text("  Анализ архивов доступен • сборка Gradle в разработке", 12f, if (dark) Color.rgb(177, 224, 197) else Color.rgb(43, 104, 72), true))
+        status.addView(text("  Облачная сборка JAR доступна • ZIP пока анализируется", 12f, if (dark) Color.rgb(177, 224, 197) else Color.rgb(43, 104, 72), true))
         root.addView(status)
 
         root.addView(text("Быстрый старт", 18f, fg, true).apply { setPadding(0, dp(24), 0, dp(12)) })
@@ -133,7 +133,7 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
         }
         root.addView(logView)
-        root.addView(text("JARBUILDER  •  VERSION 0.2.0  •  ANDROID 10+", 10f, muted, true).apply {
+        root.addView(text("JARBUILDER  •  VERSION 0.3.0  •  ANDROID 10+", 10f, muted, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(4))
         })
