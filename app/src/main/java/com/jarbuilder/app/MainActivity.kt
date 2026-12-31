@@ -273,32 +273,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unpack source
         run: |
-          mkdir -p project unpacked output
-          unzip -q mod-source.zip -d unpacked
-          root="$(find unpacked -mindepth 1 -maxdepth 1 | head -n 1)"
-          count="$(find unpacked -mindepth 1 -maxdepth 1 | wc -l)"
-          if [ "${'" -eq 1 ] && [ -d "${'" ]; then cp -a "${'/." project/; else cp -a unpacked/. project/; fi
+          mkdir -p project output
+          unzip -q mod-source.zip -d project
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
-      - name: Build Gradle wrapper
-        if: hashFiles("project/gradlew") != ""
-        working-directory: project
-        run: chmod +x ./gradlew && ./gradlew --no-daemon __GRADLE_TASK__
-      - name: Setup Gradle
-        if: hashFiles("project/gradlew") == "" && (hashFiles("project/build.gradle") != "" || hashFiles("project/build.gradle.kts") != "")
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
-      - name: Build installed Gradle
-        if: hashFiles("project/gradlew") == "" && (hashFiles("project/build.gradle") != "" || hashFiles("project/build.gradle.kts") != "")
-        working-directory: project
-        run: gradle --no-daemon __GRADLE_TASK__
-      - name: Build Maven
-        if: hashFiles("project/pom.xml") != "" && hashFiles("project/build.gradle") == "" && hashFiles("project/build.gradle.kts") == ""
-        working-directory: project
-        run: mvn --batch-mode package
+      - name: Build Gradle mod
+        run: |
+          if [ -n "$(find project -name gradlew -type f -print -quit)" ]; then
+            (cd "$(dirname "$(find project -name gradlew -type f -print -quit)")" && chmod +x ./gradlew && ./gradlew --no-daemon __GRADLE_TASK__)
+          else
+            gradle -p "$(dirname "$(find project \\( -name build.gradle -o -name build.gradle.kts \\) -type f -print -quit)")" --no-daemon __GRADLE_TASK__
+          fi
       - name: Collect mod JARs
         run: |
           find project -type f -path "*/build/libs/*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" -exec cp {} output/ \\;
