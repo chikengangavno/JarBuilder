@@ -56,6 +56,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         render()
         log("Готово к работе. Выберите JAR для просмотра или ZIP Java-проекта.")
+        // Automatic release check; Android still requires user confirmation to install an APK.
+        checkForAppUpdate()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
