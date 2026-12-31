@@ -282,30 +282,30 @@ jobs:
           SETTINGS="$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
           POM="$(find project -type f -name pom.xml -print -quit)"
           BUILD="$(find project -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)"
-          if [ -n "${'WRAPPER" ]; then ROOT="$(dirname "$WRAPPER")"
-          elif [ -n "$SETTINGS" ]; then ROOT="$(dirname "$SETTINGS")"
-          elif [ -n "$BUILD" ]; then ROOT="$(dirname "$BUILD")"
-          elif [ -n "$POM" ]; then ROOT="$(dirname "$POM")"
+          if [ -n "${'$'}WRAPPER" ]; then ROOT="$(dirname "${'$'}WRAPPER")"
+          elif [ -n "${'$'}SETTINGS" ]; then ROOT="$(dirname "${'$'}SETTINGS")"
+          elif [ -n "${'$'}BUILD" ]; then ROOT="$(dirname "${'$'}BUILD")"
+          elif [ -n "${'$'}POM" ]; then ROOT="$(dirname "${'$'}POM")"
           else echo "Не найден Gradle или Maven проект"; exit 1
           fi
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -313,7 +313,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -336,30 +336,30 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}WRAPPER" ]; then ROOT="$(dirname "${'WRAPPER")"
-          elif [ -n "$SETTINGS" ]; then ROOT="$(dirname "$SETTINGS")"
-          elif [ -n "$BUILD" ]; then ROOT="$(dirname "$BUILD")"
-          elif [ -n "$POM" ]; then ROOT="$(dirname "$POM")"
+}WRAPPER" ]; then ROOT="$(dirname "${'$'}WRAPPER")"
+          elif [ -n "${'$'}SETTINGS" ]; then ROOT="$(dirname "${'$'}SETTINGS")"
+          elif [ -n "${'$'}BUILD" ]; then ROOT="$(dirname "${'$'}BUILD")"
+          elif [ -n "${'$'}POM" ]; then ROOT="$(dirname "${'$'}POM")"
           else echo "Не найден Gradle или Maven проект"; exit 1
           fi
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -367,7 +367,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -391,29 +391,29 @@ jobs:
           path: output/*.jar
           retention-days: 2
 }WRAPPER")"
-          elif [ -n "${'SETTINGS" ]; then ROOT="$(dirname "$SETTINGS")"
-          elif [ -n "$BUILD" ]; then ROOT="$(dirname "$BUILD")"
-          elif [ -n "$POM" ]; then ROOT="$(dirname "$POM")"
+          elif [ -n "${'$'}SETTINGS" ]; then ROOT="$(dirname "${'$'}SETTINGS")"
+          elif [ -n "${'$'}BUILD" ]; then ROOT="$(dirname "${'$'}BUILD")"
+          elif [ -n "${'$'}POM" ]; then ROOT="$(dirname "${'$'}POM")"
           else echo "Не найден Gradle или Maven проект"; exit 1
           fi
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -421,7 +421,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -444,29 +444,29 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}SETTINGS" ]; then ROOT="$(dirname "${'SETTINGS")"
-          elif [ -n "$BUILD" ]; then ROOT="$(dirname "$BUILD")"
-          elif [ -n "$POM" ]; then ROOT="$(dirname "$POM")"
+}SETTINGS" ]; then ROOT="$(dirname "${'$'}SETTINGS")"
+          elif [ -n "${'$'}BUILD" ]; then ROOT="$(dirname "${'$'}BUILD")"
+          elif [ -n "${'$'}POM" ]; then ROOT="$(dirname "${'$'}POM")"
           else echo "Не найден Gradle или Maven проект"; exit 1
           fi
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -474,7 +474,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -498,28 +498,28 @@ jobs:
           path: output/*.jar
           retention-days: 2
 }SETTINGS")"
-          elif [ -n "${'BUILD" ]; then ROOT="$(dirname "$BUILD")"
-          elif [ -n "$POM" ]; then ROOT="$(dirname "$POM")"
+          elif [ -n "${'$'}BUILD" ]; then ROOT="$(dirname "${'$'}BUILD")"
+          elif [ -n "${'$'}POM" ]; then ROOT="$(dirname "${'$'}POM")"
           else echo "Не найден Gradle или Maven проект"; exit 1
           fi
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -527,7 +527,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -550,28 +550,28 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}BUILD" ]; then ROOT="$(dirname "${'BUILD")"
-          elif [ -n "$POM" ]; then ROOT="$(dirname "$POM")"
+}BUILD" ]; then ROOT="$(dirname "${'$'}BUILD")"
+          elif [ -n "${'$'}POM" ]; then ROOT="$(dirname "${'$'}POM")"
           else echo "Не найден Gradle или Maven проект"; exit 1
           fi
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -579,7 +579,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -603,27 +603,27 @@ jobs:
           path: output/*.jar
           retention-days: 2
 }BUILD")"
-          elif [ -n "${'POM" ]; then ROOT="$(dirname "$POM")"
+          elif [ -n "${'$'}POM" ]; then ROOT="$(dirname "${'$'}POM")"
           else echo "Не найден Gradle или Maven проект"; exit 1
           fi
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -631,7 +631,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -654,27 +654,27 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}POM" ]; then ROOT="$(dirname "${'POM")"
+}POM" ]; then ROOT="$(dirname "${'$'}POM")"
           else echo "Не найден Gradle или Maven проект"; exit 1
           fi
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -682,7 +682,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -708,24 +708,24 @@ jobs:
 }POM")"
           else echo "Не найден Gradle или Maven проект"; exit 1
           fi
-          echo "root=${'ROOT" >> "$GITHUB_OUTPUT"
+          echo "root=${'$'}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -733,7 +733,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -756,24 +756,24 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}ROOT" >> "${'GITHUB_OUTPUT"
+}ROOT" >> "${'$'}GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "$ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -781,7 +781,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -806,22 +806,22 @@ jobs:
           retention-days: 2
 }GITHUB_OUTPUT"
           JAVA_VERSION=17
-          CONFIGS="$(find "${'ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "$CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          CONFIGS="$(find "${'$'}ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -829,7 +829,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -853,21 +853,21 @@ jobs:
           path: output/*.jar
           retention-days: 2
 }ROOT" -maxdepth 5 -type f \( -name gradle.properties -o -name build.gradle -o -name build.gradle.kts -o -name pom.xml \) -print)"
-          if [ -n "${'CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' $CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          if [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -875,7 +875,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -898,21 +898,21 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'CONFIGS; then JAVA_VERSION=25
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+}CONFIGS" ] && grep -Eq 'VERSION_25|JavaLanguageVersion\.of\(25\)|jvmToolchain\(25\)|<maven\.compiler\.(release|source)>25' ${'$'}CONFIGS; then JAVA_VERSION=25
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -920,7 +920,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -944,20 +944,20 @@ jobs:
           path: output/*.jar
           retention-days: 2
 }CONFIGS; then JAVA_VERSION=25
-          elif [ -n "${'CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' $CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -965,7 +965,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -988,20 +988,20 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'CONFIGS; then JAVA_VERSION=21
-          elif [ -n "$CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+}CONFIGS" ] && grep -Eq 'VERSION_21|JavaLanguageVersion\.of\(21\)|jvmToolchain\(21\)|<maven\.compiler\.(release|source)>21' ${'$'}CONFIGS; then JAVA_VERSION=21
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1009,7 +1009,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1033,19 +1033,19 @@ jobs:
           path: output/*.jar
           retention-days: 2
 }CONFIGS; then JAVA_VERSION=21
-          elif [ -n "${'CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' $CONFIGS; then JAVA_VERSION=17
+          elif [ -n "${'$'}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1053,7 +1053,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1076,19 +1076,19 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'CONFIGS; then JAVA_VERSION=17
+}CONFIGS" ] && grep -Eq 'VERSION_17|JavaLanguageVersion\.of\(17\)|jvmToolchain\(17\)|<maven\.compiler\.(release|source)>17' ${'$'}CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "$ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1096,7 +1096,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1121,17 +1121,17 @@ jobs:
           retention-days: 2
 }CONFIGS; then JAVA_VERSION=17
           else
-            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "$MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            MC_VERSION="$(grep -hE '^[[:space:]]*minecraft_version[[:space:]]*=' "${'$'}ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1139,7 +1139,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1163,16 +1163,16 @@ jobs:
           path: output/*.jar
           retention-days: 2
 }ROOT"/gradle.properties 2>/dev/null | head -n1 | sed -E 's/.*=[[:space:]]*["'\'']?([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/' || true)"
-            if [[ "${'MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "$MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            if [[ "${'$'}MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1180,7 +1180,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1204,15 +1204,15 @@ jobs:
           path: output/*.jar
           retention-days: 2
 }MC_VERSION" == 26.* ]]; then JAVA_VERSION=25
-            elif [[ "${'MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
+            elif [[ "${'$'}MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1220,7 +1220,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1246,12 +1246,12 @@ jobs:
 }MC_VERSION" =~ ^1\.(20\.[5-9]|2[1-9]\.) ]]; then JAVA_VERSION=21
             fi
           fi
-          echo "java=${'JAVA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+          echo "java=${'$'}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1259,7 +1259,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1282,12 +1282,12 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}JAVA_VERSION" >> "${'GITHUB_OUTPUT"
-          echo "Project root: $ROOT; Java: $JAVA_VERSION"
+}JAVA_VERSION" >> "${'$'}GITHUB_OUTPUT"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1295,7 +1295,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1319,11 +1319,11 @@ jobs:
           path: output/*.jar
           retention-days: 2
 }GITHUB_OUTPUT"
-          echo "Project root: ${'ROOT; Java: $JAVA_VERSION"
+          echo "Project root: ${'$'}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1331,7 +1331,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1354,11 +1354,11 @@ jobs:
           name: Minecraft-mod-JAR
           path: output/*.jar
           retention-days: 2
-}ROOT; Java: ${'JAVA_VERSION"
+}ROOT; Java: ${'$'}JAVA_VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1366,7 +1366,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1393,7 +1393,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${'{{ steps.project.outputs.java }}
+          java-version: ${'$'}{{ steps.project.outputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14"
@@ -1401,7 +1401,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
@@ -1432,7 +1432,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "${'{{ steps.project.outputs.root }}"
+          cd "${'$'}{{ steps.project.outputs.root }}"
           if [ -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
             if [ "__GRADLE_TASK__" = "build" ]; then mvn -B -DskipTests package
             else mvn -B -DskipTests __GRADLE_TASK__
