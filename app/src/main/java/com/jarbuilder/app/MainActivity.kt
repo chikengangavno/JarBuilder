@@ -4,8 +4,6 @@ import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
-import android.content.ContentValues
-import android.provider.MediaStore
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
