@@ -1037,9 +1037,11 @@ jobs:
                         "/libs/" in "/$lower" || "/lib/" in "/$lower" ||
                         "/dependencies/" in "/$lower" || "/.m2/repository/" in "/$lower" ||
                         "/.gradle/caches/modules-2/files-2.1/" in "/$lower"
+                    val targetRelativePath = lower.substringAfterLast("/target/", lower.removePrefix("target/"))
+                    val isMavenOutputJar = (lower.startsWith("target/") || "/target/" in "/$lower") &&
+                        targetRelativePath.count { it == '/' } == 0
                     val isBuildOutputJar = lower.startsWith("build/libs/") ||
-                        "/build/libs/" in "/$lower" || lower.startsWith("target/") ||
-                        "/target/" in "/$lower"
+                        "/build/libs/" in "/$lower" || isMavenOutputJar
                     val isLibrary = lower.endsWith(".jar") && libraryPath && !isBuildOutputJar ||
                         lower.endsWith(".jar") && !name.contains("/") && !isBuildOutputJar
                     val resourcePrefix = when {
